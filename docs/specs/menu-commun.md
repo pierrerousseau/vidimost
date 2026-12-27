@@ -1,6 +1,6 @@
 # Spec : Passer d'une page à l'autre avec un menu commun
 
-- **Statut :** Implémentée
+- **Statut :** Contrôlée
 - **Issue :** à créer
 - **Mis à jour le :** 2026-12-27
 - **Références :** `EX-02` (saisie d'une journée, [PRD](../prd/produit.md)), [ADR-0005](../adr/0005-ecrire-l-interface-en-html-avec-peu-de-javascript.md)
