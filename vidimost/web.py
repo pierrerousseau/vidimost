@@ -8,11 +8,20 @@ from functools import partial
 from http import HTTPStatus
 from pathlib import Path
 
-from flask import Flask, abort, redirect, render_template, request, url_for
+from flask import (
+    Flask,
+    abort,
+    current_app,
+    redirect,
+    render_template,
+    request,
+    url_for,
+)
 from werkzeug.wrappers import Response
 
 from vidimost.database import connect
-from vidimost.display import format_day, format_number
+from vidimost.display import VALUE_TYPE_LABELS, format_day, format_value
+from vidimost.errors import SpreadsheetError
 from vidimost.forms import (
     BLANK_MEASURE,
     DayInput,
@@ -27,9 +36,10 @@ from vidimost.forms import (
     read_day_input,
     read_measure_input,
 )
+from vidimost.history import DAY_SHEET, PERIOD_SHEETS, parse_history
+from vidimost.importer import ImportReport, import_history
 from vidimost.repository import (
     NameTakenError,
-    ValueType,
     create_group,
     create_measure,
     list_groups,
@@ -38,14 +48,15 @@ from vidimost.repository import (
     read_daily_entry,
     update_daily_entry,
 )
+from vidimost.spreadsheet import read_sheets
 
 # Seuls noms d'hôte acceptés. Un site malveillant peut faire pointer son propre
 # nom vers cette machine : sans ce contrôle, il pourrait lire les données.
 TRUSTED_HOSTS = ["127.0.0.1", "localhost"]
 # Méthodes HTTP qui lisent sans rien modifier.
 READ_METHODS = {"GET", "HEAD", "OPTIONS"}
-# Noms affichés des types de mesure.
-VALUE_TYPE_LABELS: dict[ValueType, str] = {"number": "nombre", "text": "texte"}
+# Onglets du tableur dont l'historique est repris.
+IMPORTED_SHEETS = (DAY_SHEET, *PERIOD_SHEETS)
 
 
 def refuse_other_sites() -> None:
@@ -131,10 +142,7 @@ def choose_day(read_today: Callable[[], date]) -> Response:
 
 
 def format_values(values: Mapping[int, float | str]) -> dict[int, str]:
-    return {
-        measure_id: value if isinstance(value, str) else format_number(value)
-        for measure_id, value in values.items()
-    }
+    return {measure_id: format_value(value) for measure_id, value in values.items()}
 
 
 def render_day(
@@ -200,6 +208,48 @@ def submit_day(
     return redirect(url_for("show_day", day_text=day, saved=1), HTTPStatus.SEE_OTHER)
 
 
+def render_import(report: ImportReport | None = None, error: str | None = None) -> str:
+    additions = report and {
+        "Groupes": report["groups"],
+        "Mesures": report["measures"],
+        "Journées": report["days"],
+        "Valeurs": report["values"],
+        "Commentaires": report["comments"],
+    }
+    return render_template(
+        "import.html",
+        report=report,
+        additions=additions,
+        error=error,
+        sheet_names=", ".join(f"« {name} »" for name in IMPORTED_SHEETS),
+    )
+
+
+def submit_import(
+    database_path: Path, read_today: Callable[[], date]
+) -> str | tuple[str, HTTPStatus]:
+    """Répond sans redirection, car le compte rendu n'est conservé nulle part.
+
+    Recharger la page renvoie le fichier, ce qui n'ajoute rien de plus.
+    """
+    file = request.files.get("file")
+    # Le navigateur envoie un fichier sans nom quand aucun n'est choisi.
+    if file is None or not file.filename:
+        error = "Aucun fichier n'est choisi."
+        return render_import(error=error), HTTPStatus.UNPROCESSABLE_ENTITY
+    try:
+        history = parse_history(read_sheets(file.stream, IMPORTED_SHEETS), read_today())
+        with closing(connect(database_path)) as connection:
+            return render_import(import_history(connection, history))
+    except SpreadsheetError as error:
+        message = f"Rien n'a été importé. {error}"
+        return render_import(error=message), HTTPStatus.UNPROCESSABLE_ENTITY
+    except sqlite3.Error as error:
+        current_app.logger.exception("L'import a échoué.")
+        message = f"Rien n'a été importé. La base a refusé l'enregistrement : {error}."
+        return render_import(error=message), HTTPStatus.INTERNAL_SERVER_ERROR
+
+
 def create_app(
     database_path: Path, read_today: Callable[[], date] = date.today
 ) -> Flask:
@@ -218,6 +268,13 @@ def create_app(
         "/days/<day_text>",
         "submit_day",
         partial(submit_day, database_path, read_today),
+        methods=["POST"],
+    )
+    app.add_url_rule("/import", "show_import", render_import)
+    app.add_url_rule(
+        "/import",
+        "submit_import",
+        partial(submit_import, database_path, read_today),
         methods=["POST"],
     )
     app.add_url_rule(

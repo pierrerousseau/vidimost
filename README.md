@@ -2,7 +2,7 @@
 
 Vidimost conserve des données relevées chaque jour (sommeil, météo, sport…), calcule leurs résumés par semaine, par mois et par année, et montre leur évolution. Il s'utilise dans le navigateur. Le programme et les données restent sur votre machine.
 
-Le projet débute : pour l'instant, Vidimost permet de créer ses groupes et ses mesures, puis de saisir et de corriger ses journées, mais pas encore d'en voir les résumés. La suite est décrite dans les [specs](docs/specs/README.md).
+Le projet débute : pour l'instant, Vidimost permet de créer ses groupes et ses mesures, d'importer l'historique d'un tableur, puis de saisir et de corriger ses journées, mais pas encore d'en voir les résumés. La suite est décrite dans les [specs](docs/specs/README.md).
 
 ## Installer
 
@@ -23,6 +23,19 @@ Ouvrez ensuite <http://127.0.0.1:8000> dans votre navigateur, puis la page « Me
 La page « Journée » s'ouvre sur aujourd'hui et mène aux jours passés. `Entrée` passe au champ suivant et `Ctrl+Entrée` enregistre. Un champ vide compte comme une absence de valeur, et non comme zéro.
 
 La page n'est accessible que depuis cette machine.
+
+## Importer un tableur
+
+La page « Importer » reprend l'historique d'un fichier `.ods`, qui doit avoir trois onglets :
+
+- `jours` : les groupes sur la ligne 1, les mesures sur la ligne 2, puis une journée par ligne, avec sa date dans la première colonne ;
+- `semaines` et `mois` : la période dans la première colonne, comme `2025//03`, à partir de la ligne 3. Seuls les commentaires sont repris. La semaine `2025//03` commence le troisième lundi de 2025.
+
+Chaque onglet a une colonne `commentaire`, nommée sur la ligne 1 ou 2. Une case vide ou un tiret (`-`) compte comme une absence de valeur.
+
+Vidimost crée les groupes et les mesures qui manquent. On ne peut pas encore les renommer : corrigez leurs noms dans le tableur avant l'import. Vous pouvez importer le fichier plusieurs fois, car ce que Vidimost contient déjà n'est jamais remplacé. Ce qui n'a pas pu être repris est listé à la fin, avec la raison.
+
+Pour un premier essai, utilisez une autre base, comme indiqué ci-dessous.
 
 ## Vos données
 

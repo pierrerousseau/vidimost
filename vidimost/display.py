@@ -3,6 +3,8 @@
 from datetime import date
 from decimal import Decimal
 
+from vidimost.repository import ValueType
+
 # Noms écrits ici, car ceux de Python dépendent de la langue de la machine.
 WEEKDAYS = ("lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi", "dimanche")
 MONTHS = (
@@ -10,10 +12,17 @@ MONTHS = (
     *("août", "septembre", "octobre", "novembre", "décembre"),
 )
 
+# Noms affichés des types de mesure.
+VALUE_TYPE_LABELS: dict[ValueType, str] = {"number": "nombre", "text": "texte"}
+
 
 def format_number(value: float) -> str:
     """Passe par `Decimal`, car Python écrit « 1e-05 » pour un très petit nombre."""
     return f"{Decimal(repr(value)).normalize():f}".replace(".", ",")
+
+
+def format_value(value: float | str) -> str:
+    return value if isinstance(value, str) else format_number(value)
 
 
 def format_day(day: date) -> str:

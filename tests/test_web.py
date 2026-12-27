@@ -1,14 +1,22 @@
 import re
 from contextlib import closing
 from datetime import date
+from io import BytesIO
 from pathlib import Path
 
 import pytest
 from flask.testing import FlaskClient
 from werkzeug.test import TestResponse
 
+from tests.ods import Value, make_ods
 from vidimost.database import connect
-from vidimost.repository import DailyEntry, create_group, read_daily_entry
+from vidimost.repository import (
+    DailyEntry,
+    create_group,
+    list_days,
+    list_groups,
+    read_daily_entry,
+)
 from vidimost.web import create_app
 
 # Adresse complète ou relative au protocole, qui ferait sortir le navigateur.
@@ -87,7 +95,7 @@ def test_measures_shows_groups_and_settings_in_order(
 
 
 @pytest.mark.parametrize(
-    "page", ["/", "/measures", "/days/2026-03-14", "/days/2026-02-30"]
+    "page", ["/", "/measures", "/import", "/days/2026-03-14", "/days/2026-02-30"]
 )
 def test_pages_reference_no_other_server(client: FlaskClient, page: str) -> None:
     assert EXTERNAL_URL.search(client.get(page).text) is None
@@ -426,3 +434,126 @@ def test_only_a_refused_day_is_marked_unsaved(day_client: FlaskClient) -> None:
 def test_day_script_is_served(day_client: FlaskClient) -> None:
     assert '<script src="/static/day.js">' in day_client.get("/days/2026-03-14").text
     assert day_client.get("/static/day.js").status_code == 200
+
+
+def make_history_file(*days: list[Value]) -> BytesIO:
+    header: list[list[Value]] = [[None, "sport", "commentaire"], ["période", "vélo"]]
+    return make_ods(
+        {
+            "jours": [*header, *days],
+            "semaines": [*header, ["2026//10", None, "vacances"]],
+            "mois": header,
+        }
+    )
+
+
+def submit_file(
+    client: FlaskClient, file: BytesIO, origin: str = "http://localhost"
+) -> TestResponse:
+    data = {"file": (file, "historique.ods")}
+    return client.post("/import", data=data, headers={"Origin": origin})
+
+
+def read_table_cells(html: str) -> list[str]:
+    cells: list[str] = re.findall(r"<td>(.*?)</td>", html)
+    return cells
+
+
+def test_home_leads_to_import(client: FlaskClient) -> None:
+    assert '<a href="/import">Importer</a>' in client.get("/").text
+    html = client.get("/import").text
+    assert "« jours », « semaines », « mois »" in html
+    assert 'enctype="multipart/form-data"' in html
+    assert "Import terminé" not in html
+
+
+def test_import_saves_the_history_and_counts_it(
+    client: FlaskClient, database_path: Path
+) -> None:
+    day = date(2026, 3, 14)
+    response = submit_file(client, make_history_file([day, 12.5, "jour de marche"]))
+    assert response.status_code == 200
+    assert read_table_cells(response.text) == [
+        *("Groupes", "1", "Mesures", "1", "Journées", "1"),
+        *("Valeurs", "1", "Commentaires", "2"),
+    ]
+    assert "Rien n'a été écarté." in response.text
+    assert read_entry(database_path, day) == {
+        "values": {1: 12.5},
+        "comment": "jour de marche",
+    }
+    # Le tableur contient des données personnelles : il n'en reste aucune copie.
+    assert list(database_path.parent.iterdir()) == [database_path]
+
+
+def test_second_import_adds_nothing(client: FlaskClient) -> None:
+    day: list[Value] = [date(2026, 3, 14), 12.5, "jour de marche"]
+    _ = submit_file(client, make_history_file(day))
+    response = submit_file(client, make_history_file(day))
+    assert read_table_cells(response.text)[1::2] == ["0"] * 5
+    assert "Rien n'a été écarté." in response.text
+
+
+def test_import_lists_what_is_left_out(client: FlaskClient) -> None:
+    file = make_history_file(
+        [date(2026, 3, 13), 1],
+        [date(2026, 3, 14), "<b>12;5</b>"],
+        # Au lendemain de la date du jour.
+        [date(2026, 3, 16), 3],
+    )
+    html = submit_file(client, file).text
+    assert "Non repris : 2" in html
+    assert read_table_cells(html)[10:] == [
+        "2026-03-14",
+        "sport / vélo",
+        "&lt;b&gt;12;5&lt;/b&gt;",
+        "« vélo » attend un nombre, comme 12,5 ou -3, "
+        + "et non « &lt;b&gt;12;5&lt;/b&gt; ».",
+        "2026-03-16",
+        "sport / vélo",
+        "3",
+        "Cette journée n&#39;a pas encore commencé.",
+    ]
+
+
+def test_import_explains_refusal_and_saves_nothing(
+    client: FlaskClient, database_path: Path
+) -> None:
+    for file, message in [
+        (BytesIO(b"date;pas"), "Le fichier n&#39;est pas un tableur .ods lisible."),
+        (make_ods({"jours": []}), "L&#39;onglet « semaines » manque"),
+    ]:
+        response = submit_file(client, file)
+        assert response.status_code == 422
+        assert f"Rien n&#39;a été importé. {message}" in response.text
+        assert "Import terminé" not in response.text
+    with closing(connect(database_path)) as connection:
+        assert list_groups(connection) == []
+
+
+def test_import_needs_a_file(client: FlaskClient) -> None:
+    headers = {"Origin": "http://localhost"}
+    # Ce qu'envoie un navigateur quand aucun fichier n'est choisi.
+    data = {"file": (BytesIO(), "")}
+    for response in (
+        client.post("/import", headers=headers),
+        client.post("/import", data=data, headers=headers),
+    ):
+        assert response.status_code == 422
+        assert "Aucun fichier n&#39;est choisi." in response.text
+
+
+def test_import_explains_a_database_error(
+    client: FlaskClient, database_path: Path
+) -> None:
+    database_path.unlink()
+    response = submit_file(client, make_history_file())
+    assert response.status_code == 500
+    assert "La base a refusé l&#39;enregistrement" in response.text
+
+
+def test_import_refuses_other_sites(client: FlaskClient, database_path: Path) -> None:
+    file = make_history_file([date(2026, 3, 14), 12.5])
+    assert submit_file(client, file, "https://example.com").status_code == 403
+    with closing(connect(database_path)) as connection:
+        assert list_days(connection) == set()

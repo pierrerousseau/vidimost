@@ -1,10 +1,12 @@
 """Requêtes sur les données de Vidimost, réunies ici (ADR-0006)."""
 
 import sqlite3
+from collections.abc import Iterable, Mapping, Sequence
 from datetime import date
 from typing import Literal, TypedDict, cast
 
 type ValueType = Literal["number", "text"]
+type PeriodType = Literal["week", "month", "year"]
 
 
 class NameTakenError(Exception):
@@ -40,6 +42,33 @@ class DailyEntryUpdate(TypedDict):
     comment: str | None
 
 
+class ImportedMeasure(TypedDict):
+    """Mesure reprise du tableur, à créer si elle manque dans son groupe."""
+
+    group_name: str
+    name: str
+    value_type: ValueType
+    decimals: int | None
+    # Dans l'ordre du tableur, qui peut répéter une date.
+    values: Sequence[tuple[date, float | str]]
+
+
+class PeriodComment(TypedDict):
+    period_type: PeriodType
+    start_day: date
+    comment: str
+
+
+class ImportRejection(TypedDict):
+    """Contenu du tableur qui n'est pas repris."""
+
+    # Date ou période, telle que le tableur l'affiche.
+    moment: str
+    column: str
+    content: str
+    reason: str
+
+
 class DailyValueRow(TypedDict):
     measure_id: int
     value: float | str
@@ -49,8 +78,26 @@ class CommentRow(TypedDict):
     comment: str | None
 
 
+class DayRow(TypedDict):
+    day: str
+
+
+class DayValueRow(DayRow):
+    value: float | str
+
+
+class DayCommentRow(DayRow):
+    comment: str
+
+
+class PeriodCommentRow(TypedDict):
+    period_type: PeriodType
+    start_day: str
+    comment: str
+
+
 def read_rows(
-    connection: sqlite3.Connection, query: str, parameters: tuple[str, ...] = ()
+    connection: sqlite3.Connection, query: str, parameters: tuple[str | int, ...] = ()
 ) -> object:
     """Rend des dictionnaires, dont l'appelant donne le type d'après sa requête."""
     cursor = connection.execute(query, parameters)
@@ -95,6 +142,116 @@ def read_daily_entry(connection: sqlite3.Connection, day: date) -> DailyEntry:
     }
 
 
+def list_days(connection: sqlite3.Connection) -> set[date]:
+    rows = cast(list[DayRow], read_rows(connection, "SELECT day FROM daily_entry"))
+    return {date.fromisoformat(row["day"]) for row in rows}
+
+
+def list_measure_values(
+    connection: sqlite3.Connection, measure_id: int
+) -> dict[date, float | str]:
+    query = """
+        SELECT day, coalesce(number_value, text_value) AS value
+        FROM daily_value WHERE measure_id = ?
+    """
+    rows = cast(list[DayValueRow], read_rows(connection, query, (measure_id,)))
+    return {date.fromisoformat(row["day"]): row["value"] for row in rows}
+
+
+def list_day_comments(connection: sqlite3.Connection) -> dict[date, str]:
+    query = "SELECT day, comment FROM daily_entry WHERE comment IS NOT NULL"
+    rows = cast(list[DayCommentRow], read_rows(connection, query))
+    return {date.fromisoformat(row["day"]): row["comment"] for row in rows}
+
+
+def list_period_comments(
+    connection: sqlite3.Connection,
+) -> dict[tuple[PeriodType, date], str]:
+    query = "SELECT period_type, start_day, comment FROM period_comment"
+    rows = cast(list[PeriodCommentRow], read_rows(connection, query))
+    return {
+        (row["period_type"], date.fromisoformat(row["start_day"])): row["comment"]
+        for row in rows
+    }
+
+
+# Les fonctions `insert_*` ne valident rien : l'appelant ouvre la transaction, pour
+# pouvoir y réunir plusieurs ajouts.
+
+
+def insert_days(connection: sqlite3.Connection, days: Iterable[date]) -> None:
+    _ = connection.executemany(
+        "INSERT INTO daily_entry (day) VALUES (?)", [(day.isoformat(),) for day in days]
+    )
+
+
+def insert_day_comments(
+    connection: sqlite3.Connection, comments: Mapping[date, str]
+) -> None:
+    """Suppose des journées déjà enregistrées, et sans commentaire."""
+    _ = connection.executemany(
+        "UPDATE daily_entry SET comment = ? WHERE day = ?",
+        [(comment, day.isoformat()) for day, comment in comments.items()],
+    )
+
+
+def insert_period_comments(
+    connection: sqlite3.Connection, comments: Mapping[tuple[PeriodType, date], str]
+) -> None:
+    _ = connection.executemany(
+        "INSERT INTO period_comment (period_type, start_day, comment) VALUES (?, ?, ?)",
+        [
+            (period_type, start_day.isoformat(), comment)
+            for (period_type, start_day), comment in comments.items()
+        ],
+    )
+
+
+def insert_values(
+    connection: sqlite3.Connection, values: Iterable[tuple[int, date, float | str]]
+) -> None:
+    # La base refuse une valeur dont le type n'est pas celui de la mesure.
+    rows = [
+        (measure_id, "text", day.isoformat(), None, value)
+        if isinstance(value, str)
+        else (measure_id, "number", day.isoformat(), value, None)
+        for measure_id, day, value in values
+    ]
+    _ = connection.executemany(
+        """
+        INSERT INTO daily_value
+            (measure_id, value_type, day, number_value, text_value)
+        VALUES (?, ?, ?, ?, ?)
+        """,
+        rows,
+    )
+
+
+def insert_group(connection: sqlite3.Connection, name: str) -> None:
+    """Place le groupe en dernier."""
+    _ = connection.execute(
+        """
+        INSERT INTO measure_group (name, position)
+        SELECT ?, coalesce(max(position), 0) + 1 FROM measure_group
+        """,
+        (name,),
+    )
+
+
+def insert_measure(connection: sqlite3.Connection, measure: NewMeasure) -> None:
+    """Place la mesure en dernier dans son groupe."""
+    _ = connection.execute(
+        """
+        INSERT INTO measure
+            (group_id, name, value_type, unit, decimals, position)
+        SELECT :group_id, :name, :value_type, :unit, :decimals,
+            coalesce(max(position), 0) + 1
+        FROM measure WHERE group_id = :group_id
+        """,
+        measure,
+    )
+
+
 def update_daily_entry(
     connection: sqlite3.Connection, day: date, entry: DailyEntryUpdate
 ) -> None:
@@ -103,11 +260,8 @@ def update_daily_entry(
     Tout se fait dans une transaction, pour ne jamais garder une moitié de saisie.
     """
     day_text = day.isoformat()
-    # La base refuse une valeur dont le type n'est pas celui de la mesure.
     new_values = [
-        (measure_id, "text", day_text, None, value)
-        if isinstance(value, str)
-        else (measure_id, "number", day_text, value, None)
+        (measure_id, day, value)
         for measure_id, value in entry["values"].items()
         if value is not None
     ]
@@ -123,14 +277,7 @@ def update_daily_entry(
             "DELETE FROM daily_value WHERE day = ? AND measure_id = ?",
             [(day_text, measure_id) for measure_id in entry["values"]],
         )
-        _ = connection.executemany(
-            """
-            INSERT INTO daily_value
-                (measure_id, value_type, day, number_value, text_value)
-            VALUES (?, ?, ?, ?, ?)
-            """,
-            new_values,
-        )
+        insert_values(connection, new_values)
         _ = connection.execute(
             """
             DELETE FROM daily_entry
@@ -142,20 +289,14 @@ def update_daily_entry(
 
 
 def create_group(connection: sqlite3.Connection, name: str) -> None:
-    """Place le groupe en dernier.
+    """L'unicité du nom est laissée à la base.
 
-    L'unicité du nom est laissée à la base : la vérifier avant d'écrire laisserait
-    passer deux demandes simultanées, comme un double clic.
+    La vérifier avant d'écrire laisserait passer deux demandes simultanées, comme un
+    double clic.
     """
     try:
         with connection:
-            _ = connection.execute(
-                """
-                INSERT INTO measure_group (name, position)
-                SELECT ?, coalesce(max(position), 0) + 1 FROM measure_group
-                """,
-                (name,),
-            )
+            insert_group(connection, name)
     except sqlite3.IntegrityError as error:
         if error.sqlite_errorname != "SQLITE_CONSTRAINT_UNIQUE":
             raise
@@ -163,19 +304,9 @@ def create_group(connection: sqlite3.Connection, name: str) -> None:
 
 
 def create_measure(connection: sqlite3.Connection, measure: NewMeasure) -> None:
-    """Place la mesure en dernier dans son groupe."""
     try:
         with connection:
-            _ = connection.execute(
-                """
-                INSERT INTO measure
-                    (group_id, name, value_type, unit, decimals, position)
-                SELECT :group_id, :name, :value_type, :unit, :decimals,
-                    coalesce(max(position), 0) + 1
-                FROM measure WHERE group_id = :group_id
-                """,
-                measure,
-            )
+            insert_measure(connection, measure)
     except sqlite3.IntegrityError as error:
         if error.sqlite_errorname != "SQLITE_CONSTRAINT_UNIQUE":
             raise

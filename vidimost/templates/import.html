@@ -1,0 +1,64 @@
+{% extends "base.html" %}
+{% from "fields.html" import error_attributes, error_message %}
+{% block title %}Importer{% endblock %}
+{% block content %}
+      <p><a href="{{ url_for('show_home') }}">Accueil</a></p>
+      <h1>Importer</h1>
+      {% if report %}
+      <section>
+        <h2>Import terminé</h2>
+        <table>
+          <thead>
+            <tr>
+              <th scope="col">Contenu</th>
+              <th scope="col">Ajouts</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for label, count in additions.items() %}
+            <tr>
+              <td>{{ label }}</td>
+              <td>{{ count }}</td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+        {% if report.rejections %}
+        <h2>Non repris : {{ report.rejections | length }}</h2>
+        <p>Cette liste n'est pas conservée : notez ce que vous voulez corriger avant de quitter la page.</p>
+        <table>
+          <thead>
+            <tr>
+              <th scope="col">Date ou période</th>
+              <th scope="col">Colonne</th>
+              <th scope="col">Contenu</th>
+              <th scope="col">Raison</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for rejection in report.rejections %}
+            <tr>
+              <td>{{ rejection.moment }}</td>
+              <td>{{ rejection.column }}</td>
+              <td>{{ rejection.content }}</td>
+              <td>{{ rejection.reason }}</td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+        {% else %}
+        <p>Rien n'a été écarté.</p>
+        {% endif %}
+      </section>
+      {% endif %}
+      <form method="post" action="{{ url_for('submit_import') }}" enctype="multipart/form-data">
+        <h2>Choisir un tableur</h2>
+        <p>Le fichier doit avoir les onglets {{ sheet_names }}. Ce que Vidimost contient déjà n'est jamais remplacé.</p>
+        <p>
+          <label for="file">Tableur au format .ods</label>
+          <input type="file" id="file" name="file" accept=".ods" required{{ error_attributes("file", error) }}>
+        </p>
+        {{ error_message("file", error) }}
+        <button>Importer</button>
+      </form>
+{% endblock %}
