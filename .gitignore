@@ -224,3 +224,4 @@ __marimo__/
 
 # Données personnelles réelles : ne jamais les versionner
 /docs/example/
+/data/

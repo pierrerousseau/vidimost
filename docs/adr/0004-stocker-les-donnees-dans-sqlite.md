@@ -1,6 +1,6 @@
 # ADR-0004 : Stocker les données dans SQLite
 
-Statut : accepté · 2026-12-27
+Statut : accepté · 2026-12-27 · emplacement du fichier modifié par l'[ADR-0007](0007-garder-les-donnees-dans-data.md)
 
 ## Contexte
 
