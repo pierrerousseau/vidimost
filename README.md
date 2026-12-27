@@ -38,6 +38,8 @@ La page « Résumés » montre les résumés choisis, avec une ligne par semaine
 
 Les semaines vont du lundi au dimanche et suivent la norme ISO 8601 : la semaine `2025-S01` va du 30 décembre 2024 au 5 janvier 2025.
 
+Le lien « Jours » montre les valeurs de chaque journée, telles que vous les avez saisies, une année à la fois. Toutes les mesures de type nombre y figurent, même sans résumé choisi. Cliquez sur une date pour corriger sa journée.
+
 ## Importer un tableur
 
 La page « Importer » reprend l'historique d'un fichier `.ods`, qui doit avoir trois onglets :

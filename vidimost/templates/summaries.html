@@ -1,13 +1,10 @@
 {% extends "base.html" %}
+{% from "views.html" import view_links %}
 {% set menu_entry = "summaries" %}
 {% block title %}Résumés{% endblock %}
 {% block content %}
       <h1>Résumés</h1>
-      <nav aria-label="Périodes">
-        {% for type, label in period_type_labels.items() %}
-        <a href="{{ url_for('show_summaries', period_type=type) }}"{% if type == period_type %} aria-current="page"{% endif %}>{{ label }}</a>
-        {% endfor %}
-      </nav>
+      {{ view_links(period_type_labels, period_type) }}
       {% if not headings %}
       <p class="info">Aucun résumé n'est choisi. <a href="{{ url_for('show_summary_choices') }}">Choisissez-en</a> pour les voir ici.</p>
       {% endif %}

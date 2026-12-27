@@ -1,0 +1,8 @@
+{% macro view_links(period_type_labels, current) %}
+<nav aria-label="Périodes">
+        <a href="{{ url_for('show_day_values') }}"{% if current == "day" %} aria-current="page"{% endif %}>Jours</a>
+        {% for type, label in period_type_labels.items() %}
+        <a href="{{ url_for('show_summaries', period_type=type) }}"{% if type == current %} aria-current="page"{% endif %}>{{ label }}</a>
+        {% endfor %}
+      </nav>
+{%- endmacro %}

@@ -1,6 +1,6 @@
 # Spec : Consulter les valeurs jour par jour, une année à la fois
 
-- **Statut :** Validée
+- **Statut :** Implémentée
 - **Issue :** à créer
 - **Mis à jour le :** 2026-12-27
 - **Références :** `EX-02`, `EX-03` (consultation des journées, [PRD](../prd/produit.md)), [dictionnaire de données](../datamodel/dd.md)
@@ -41,15 +41,15 @@ La page « Résumés » montre les semaines, les mois et les années. Pour revoi
 
 ## Critères d'acceptation
 
-- [ ] **CA-1 :** Quand j'ouvre « Résumés », alors les semaines s'affichent, et un lien « Jours » mène à l'année la plus récente qui a une journée.
-- [ ] **CA-2 :** Quand des journées sont enregistrées du 30 décembre 2024 au 5 janvier 2025, alors celles de décembre ne sont que dans l'année 2024 et celles de janvier que dans l'année 2025.
-- [ ] **CA-3 :** Quand j'affiche une année, alors chaque journée enregistrée y a une seule ligne, de la plus récente à la plus ancienne, et les années proposées sont exactement celles qui ont une journée.
-- [ ] **CA-4 :** Quand une mesure vaut 7,25 un jour, 0 le lendemain et rien le surlendemain, alors ses cases contiennent `7,25`, `0` et `–`, quel que soit son nombre de décimales.
-- [ ] **CA-5 :** Quand une mesure de type nombre n'a aucun résumé choisi ou n'est plus suivie, alors elle a une colonne ; une mesure de type texte n'en a pas.
-- [ ] **CA-6 :** Quand je clique sur une date, alors la page « Journée » s'ouvre à cette date ; après une correction, le tableau montre la nouvelle valeur.
-- [ ] **CA-7 :** Quand je fais défiler le tableau, alors les titres et les dates restent visibles, et un lecteur d'écran peut associer chaque valeur à sa date et à sa mesure.
-- [ ] **CA-8 :** Quand l'année, les journées ou les mesures de type nombre manquent, alors la page affiche le message prévu, sans erreur.
-- [ ] **CA-9 :** Quand une année complète a 50 mesures, alors elle s'affiche en moins de 2 secondes sur la machine du développeur.
+- [x] **CA-1 :** Quand j'ouvre « Résumés », alors les semaines s'affichent, et un lien « Jours » mène à l'année la plus récente qui a une journée.
+- [x] **CA-2 :** Quand des journées sont enregistrées du 30 décembre 2024 au 5 janvier 2025, alors celles de décembre ne sont que dans l'année 2024 et celles de janvier que dans l'année 2025.
+- [x] **CA-3 :** Quand j'affiche une année, alors chaque journée enregistrée y a une seule ligne, de la plus récente à la plus ancienne, et les années proposées sont exactement celles qui ont une journée.
+- [x] **CA-4 :** Quand une mesure vaut 7,25 un jour, 0 le lendemain et rien le surlendemain, alors ses cases contiennent `7,25`, `0` et `–`, quel que soit son nombre de décimales.
+- [x] **CA-5 :** Quand une mesure de type nombre n'a aucun résumé choisi ou n'est plus suivie, alors elle a une colonne ; une mesure de type texte n'en a pas.
+- [x] **CA-6 :** Quand je clique sur une date, alors la page « Journée » s'ouvre à cette date ; après une correction, le tableau montre la nouvelle valeur.
+- [x] **CA-7 :** Quand je fais défiler le tableau, alors les titres et les dates restent visibles, et un lecteur d'écran peut associer chaque valeur à sa date et à sa mesure.
+- [x] **CA-8 :** Quand l'année, les journées ou les mesures de type nombre manquent, alors la page affiche le message prévu, sans erreur.
+- [x] **CA-9 :** Quand une année complète a 50 mesures, alors elle s'affiche en moins de 2 secondes sur la machine du développeur.
 
 ## Repères techniques
 

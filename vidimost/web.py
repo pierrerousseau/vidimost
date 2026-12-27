@@ -20,6 +20,7 @@ from flask import (
 from werkzeug.wrappers import Response
 
 from vidimost.database import connect
+from vidimost.day_table import make_day_headings, make_day_rows
 from vidimost.display import (
     PERIOD_TYPE_LABELS,
     RESULT_LABELS,
@@ -62,6 +63,7 @@ from vidimost.repository import (
     list_periods,
     list_summary_choices,
     list_tracked_measures,
+    list_year_values,
     read_daily_entry,
     update_daily_entry,
     update_summary_choices,
@@ -216,6 +218,24 @@ def show_summaries(
     )
 
 
+def show_day_values(database_path: Path, year: int | None = None) -> str:
+    """Se limite à une année, car toutes les journées feraient trop de lignes."""
+    with closing(connect(database_path)) as connection:
+        headings = make_day_headings(list_groups(connection), list_measures(connection))
+        years = [start_day.year for start_day in list_periods(connection, "year")]
+        shown_year = years[0] if year is None and years else year
+        # Écarte aussi une année que Python ne sait pas représenter, comme 0.
+        days = list_year_values(connection, shown_year) if shown_year in years else {}
+    return render_template(
+        "day_values.html",
+        period_type_labels=PERIOD_TYPE_LABELS,
+        years=years,
+        shown_year=shown_year,
+        headings=headings,
+        rows=make_day_rows(headings, days),
+    )
+
+
 def choose_day(read_today: Callable[[], date]) -> Response:
     """Mène à la journée demandée par le champ de date, ou à aujourd'hui."""
     day = request.args.get("day") or read_today().isoformat()
@@ -357,6 +377,10 @@ def create_app(
         "show_summaries",
         partial(show_summaries, database_path, read_today),
     )
+    # Flask exige la même fonction pour les deux adresses d'une page.
+    show_values = partial(show_day_values, database_path)
+    app.add_url_rule("/summaries/day", "show_day_values", show_values)
+    app.add_url_rule("/summaries/day/<int:year>", "show_day_values", show_values)
     app.add_url_rule("/days", "choose_day", partial(choose_day, read_today))
     app.add_url_rule(
         "/days/<day_text>", "show_day", partial(show_day, database_path, read_today)

@@ -1,0 +1,52 @@
+{% extends "base.html" %}
+{% from "views.html" import view_links %}
+{% set menu_entry = "summaries" %}
+{% block title %}Résumés{% endblock %}
+{% block content %}
+      <h1>Résumés</h1>
+      {{ view_links(period_type_labels, "day") }}
+      {% if years %}
+      <nav aria-label="Année affichée">
+        {% for year in years %}
+        <a href="{{ url_for('show_day_values', year=year) }}"{% if year == shown_year %} aria-current="page"{% endif %}>{{ year }}</a>
+        {% endfor %}
+      </nav>
+      {% endif %}
+      {% if not headings %}
+      <p class="info">Aucune mesure de type nombre n'existe. <a href="{{ url_for('show_measures') }}">Créez-en une</a>.</p>
+      {% endif %}
+      {% if not years %}
+      <p class="info">Aucune journée n'est enregistrée. <a href="{{ url_for('choose_day') }}">Saisissez-en une</a> ou <a href="{{ url_for('show_import') }}">importez un tableur</a>.</p>
+      {% elif not rows %}
+      <p class="info">Aucune journée n'est enregistrée en {{ shown_year }}.</p>
+      {% endif %}
+      {% if headings and rows %}
+      <table class="summary-table">
+        <thead>
+          <tr>
+            <th scope="col" rowspan="2" class="period">Journée</th>
+            {% for group in headings %}
+            <th scope="col" colspan="{{ group.measures | length }}" class="spanning"><span>{{ group.name }}</span></th>
+            {% endfor %}
+          </tr>
+          <tr>
+            {% for group in headings %}
+            {% for measure in group.measures %}
+            <th scope="col">{{ measure.name }}{% if measure.unit %} ({{ measure.unit }}){% endif %}</th>
+            {% endfor %}
+            {% endfor %}
+          </tr>
+        </thead>
+        <tbody>
+          {% for row in rows %}
+          <tr>
+            <th scope="row" class="period"><a href="{{ url_for('show_day', day_text=row.day) }}">{{ row.day }}</a> <small>{{ row.weekday }}</small></th>
+            {% for cell in row.cells %}
+            <td>{{ cell }}</td>
+            {% endfor %}
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+      {% endif %}
+{% endblock %}

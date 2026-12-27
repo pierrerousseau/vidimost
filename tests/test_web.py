@@ -91,7 +91,7 @@ def test_measures_shows_groups_and_settings_in_order(
     "page",
     [
         *("/measures", "/summary-choices", "/summaries/week", "/import"),
-        *("/days/2026-03-14", "/days/2026-02-30"),
+        *("/summaries/day", "/days/2026-03-14", "/days/2026-02-30"),
     ],
 )
 def test_pages_reference_no_other_server(client: FlaskClient, page: str) -> None:
@@ -120,6 +120,7 @@ def read_menu(html: str) -> tuple[list[tuple[str, str]], list[str]]:
         ("/days/2026-03-14", "Journée"),
         # Date impossible : la page d'erreur a aussi le menu.
         ("/days/2026-02-30", "Journée"),
+        ("/summaries/day", "Résumés"),
         ("/summaries/week", "Résumés"),
         ("/summaries/month", "Résumés"),
         ("/summaries/year", "Résumés"),
@@ -892,13 +893,19 @@ def read_rows(html: str) -> list[list[str]]:
     return [[re.sub(r"</?small.*?>", "", cell) for cell in row] for row in cells]
 
 
-def test_summaries_lead_to_each_period_type(client: FlaskClient) -> None:
-    html = client.get("/summaries/month").text.partition("<main>")[2]
-    assert re.findall(r'<a href="/summaries/(.*?)">(.*?)</a>', html) == [
+@pytest.mark.parametrize("view", ["day", "week", "month", "year"])
+def test_summaries_lead_to_each_view(client: FlaskClient, view: str) -> None:
+    html = client.get(f"/summaries/{view}").text.partition("<main>")[2]
+    links: list[tuple[str, str, str]] = re.findall(
+        r'<a href="/summaries/(\w+)"( aria-current="page")?>(.*?)</a>', html
+    )
+    assert [(url, label) for url, _, label in links] == [
+        ("day", "Jours"),
         ("week", "Semaines"),
-        ('month" aria-current="page', "Mois"),
+        ("month", "Mois"),
         ("year", "Années"),
     ]
+    assert [url for url, current, _ in links if current] == [view]
 
 
 def test_summaries_have_one_column_per_chosen_summary(
@@ -1006,4 +1013,115 @@ def test_summaries_need_a_choice_even_without_any_day(
 
 
 def test_unknown_period_type_is_not_found(client: FlaskClient) -> None:
-    assert client.get("/summaries/day").status_code == 404
+    assert client.get("/summaries/decade").status_code == 404
+
+
+def test_day_values_have_one_column_per_number_measure(
+    results_client: FlaskClient,
+) -> None:
+    head = results_client.get("/summaries/day").text.partition("<tbody>")[0]
+    spans = r'colspan="(\d+)" class="spanning"><span>(.*?)</span></th>'
+    assert re.findall(spans, head) == [("2", "sport"), ("2", "météo")]
+    # « ciel » est un texte. La « pluie » du groupe « sport » n'a pas de résumé, et
+    # l'autre n'est plus suivie.
+    assert re.findall(r'<th scope="col">(.*?)</th>', head) == [
+        *("&lt;b&gt;pas&lt;/b&gt;", "pluie"),
+        *("température (°C)", "pluie"),
+    ]
+
+
+def test_day_values_show_the_latest_year_as_typed(results_client: FlaskClient) -> None:
+    # Un commentaire seul : sa journée a une ligne, sans valeur.
+    comment = {"comment": "repos"}
+    assert submit(results_client, "/days/2026-01-01", **comment).status_code == 303
+    # « température » n'affiche aucune décimale dans ses résumés.
+    fields = {"measure-1": "7,25", "measure-3": "0"}
+    assert submit(results_client, "/days/2026-03-15", **fields).status_code == 303
+    assert read_rows(results_client.get("/summaries/day").text) == [
+        [
+            '<a href="/days/2026-03-15">2026-03-15</a> dimanche',
+            *("0", "–", "7,25", "–"),
+        ],
+        ['<a href="/days/2026-03-14">2026-03-14</a> samedi', *("0", "–", "12,55", "–")],
+        ['<a href="/days/2026-01-01">2026-01-01</a> jeudi', *["–"] * 4],
+    ]
+
+
+def test_day_values_follow_corrections(results_client: FlaskClient) -> None:
+    fields = {"measure-1": "-3", "measure-3": ""}
+    assert submit(results_client, "/days/2026-03-14", **fields).status_code == 303
+    html = results_client.get("/summaries/day").text
+    assert [row[1:] for row in read_rows(html)] == [["–", "–", "-3", "–"]]
+    # Un lecteur d'écran annonce la journée de chaque valeur.
+    assert html.count('<th scope="row"') == 1
+
+
+def read_years(html: str) -> list[tuple[str, str]]:
+    """Rend l'adresse de chaque année proposée, et si elle est affichée."""
+    return re.findall(
+        r'<a href="/summaries/day/(\d+)"( aria-current="page")?>\1</a>', html
+    )
+
+
+@pytest.mark.parametrize(
+    ("year", "days"),
+    [
+        ("2026", ["2026-03-14"]),
+        # La semaine 2025-S01 commence le 30 décembre 2024.
+        ("2025", ["2025-06-10", "2025-01-05"]),
+        ("2024", ["2024-12-30"]),
+    ],
+)
+def test_day_values_lead_to_each_year(
+    results_client: FlaskClient, year: str, days: list[str]
+) -> None:
+    html = results_client.get(f"/summaries/day/{year}").text
+    current = ' aria-current="page"'
+    assert read_years(html) == [
+        (other, current if other == year else "") for other in ("2026", "2025", "2024")
+    ]
+    assert re.findall(r'<a href="/days/(.*?)">\1</a>', html) == days
+
+
+def test_day_values_open_on_the_latest_year(results_client: FlaskClient) -> None:
+    html = results_client.get("/summaries/day").text
+    assert html == results_client.get("/summaries/day/2026").text
+
+
+@pytest.mark.parametrize("year", ["2023", "0", "10000"])
+def test_day_values_of_a_year_without_any_day(
+    results_client: FlaskClient, year: str
+) -> None:
+    html = results_client.get(f"/summaries/day/{year}").text
+    assert f"Aucune journée n'est enregistrée en {year}." in html
+    assert [current for _, current in read_years(html)] == ["", "", ""]
+    assert "<table" not in html
+
+
+def test_day_values_refuse_what_is_not_a_year(client: FlaskClient) -> None:
+    assert client.get("/summaries/day/hier").status_code == 404
+
+
+def test_day_values_say_what_is_missing(
+    client: FlaskClient, database_path: Path
+) -> None:
+    for page in ("/summaries/day", "/summaries/day/2026"):
+        html = client.get(page).text
+        assert '<a href="/measures">Créez-en une</a>' in html
+        assert '<a href="/days">Saisissez-en une</a>' in html
+        assert '<a href="/import">importez un tableur</a>' in html
+        assert "Année affichée" not in html
+    with closing(connect(database_path)) as connection:
+        _ = connection.execute("INSERT INTO daily_entry VALUES ('2026-03-14', 'repos')")
+        connection.commit()
+    html = client.get("/summaries/day").text
+    assert "Aucune mesure de type nombre n'existe." in html
+    assert "Aucune journée" not in html
+    assert "<table" not in html
+
+
+def test_day_values_need_a_day(filled_client: FlaskClient) -> None:
+    html = filled_client.get("/summaries/day").text
+    assert "Aucune mesure" not in html
+    assert "Aucune journée n'est enregistrée." in html
+    assert "<table" not in html

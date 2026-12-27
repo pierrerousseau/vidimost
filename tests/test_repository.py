@@ -23,6 +23,7 @@ from vidimost.repository import (
     list_periods,
     list_summary_choices,
     list_tracked_measures,
+    list_year_values,
     read_daily_entry,
     update_daily_entry,
     update_summary_choices,
@@ -393,6 +394,39 @@ def test_list_periods_covers_every_day_latest_first(
 
 def test_list_periods_without_any_day(connection: sqlite3.Connection) -> None:
     assert list_periods(connection, "week") == []
+
+
+def test_year_values_keep_each_day_in_its_year_latest_first(
+    history_connection: sqlite3.Connection,
+) -> None:
+    # La mesure 2 est un texte, et la mesure 3, qui vaut 0, n'est plus suivie.
+    # La journée du 10 février n'a qu'un commentaire.
+    values = list_year_values(history_connection, 2025)
+    assert list(values.items()) == [
+        (date(2025, 2, 10), {}),
+        (date(2025, 1, 5), {1: 4, 3: 0}),
+    ]
+    values = list_year_values(history_connection, 2024)
+    assert list(values.items()) == [
+        (date(2024, 12, 31), {}),
+        (date(2024, 12, 30), {1: 1}),
+        (date(2024, 12, 29), {1: 7}),
+    ]
+
+
+def test_year_values_include_both_ends_of_the_year(
+    connection: sqlite3.Connection,
+) -> None:
+    days = [date(2025, 12, 31), date(2025, 1, 1)]
+    for day in [date(2026, 1, 1), *days, date(2024, 12, 31)]:
+        update_daily_entry(connection, day, {"values": {}, "comment": "repos"})
+    assert list(list_year_values(connection, 2025)) == days
+
+
+def test_year_values_of_a_year_without_any_day(
+    history_connection: sqlite3.Connection,
+) -> None:
+    assert list_year_values(history_connection, 2023) == {}
 
 
 def make_results(

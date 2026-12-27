@@ -274,6 +274,10 @@ main:has(.summary-table) {
   border-right: 1px solid var(--field-border);
   text-align: left;
 }
+/* Sans cette marge, une date atteinte avec Maj+Tab se cacherait sous les titres. */
+.summary-table .period a {
+  scroll-margin-top: 6rem;
+}
 .summary-table .spanning {
   border-left: 1px solid;
   text-align: left;

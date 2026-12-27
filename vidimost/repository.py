@@ -140,6 +140,12 @@ class DayValueRow(DayRow):
     value: float | str
 
 
+class YearValueRow(DayRow):
+    # `None` pour une journée sans aucun nombre.
+    measure_id: int | None
+    value: float | None
+
+
 class DayCommentRow(DayRow):
     comment: str
 
@@ -351,6 +357,31 @@ def list_measure_values(
     """
     rows = cast(list[DayValueRow], read_rows(connection, query, (measure_id,)))
     return {date.fromisoformat(row["day"]): row["value"] for row in rows}
+
+
+def list_year_values(
+    connection: sqlite3.Connection, year: int
+) -> dict[date, dict[int, float]]:
+    """Rend les nombres de chaque journée par mesure, la plus récente d'abord.
+
+    Une journée enregistrée sans aucun nombre y figure, sans valeur.
+    """
+    query = """
+        SELECT daily_entry.day, measure_id, number_value AS value
+        FROM daily_entry
+        LEFT JOIN daily_value
+            ON daily_value.day = daily_entry.day AND value_type = 'number'
+        WHERE daily_entry.day BETWEEN ? AND ?
+        ORDER BY daily_entry.day DESC
+    """
+    bounds = (date(year, 1, 1).isoformat(), date(year, 12, 31).isoformat())
+    rows = cast(list[YearValueRow], read_rows(connection, query, bounds))
+    values: defaultdict[date, dict[int, float]] = defaultdict(dict)
+    for row in rows:
+        day_values = values[date.fromisoformat(row["day"])]
+        if row["measure_id"] is not None and row["value"] is not None:
+            day_values[row["measure_id"]] = row["value"]
+    return dict(values)
 
 
 def list_day_comments(connection: sqlite3.Connection) -> dict[date, str]:
