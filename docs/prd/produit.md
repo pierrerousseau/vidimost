@@ -1,0 +1,179 @@
+# PRD : Vidimost
+
+Statut : validé · Mis à jour le 2026-12-27
+
+## Résumé
+
+Une personne qui suit chaque jour de nombreuses données sur elle-même le fait aujourd'hui dans un tableur, où elle doit créer à la main chaque semaine, chaque mois et chaque année. Vidimost conserve ces données quotidiennes, calcule seul les résumés par période et montre leur évolution. Il servira ensuite à chercher des corrélations, puis à faire des prédictions simples.
+
+## Problème
+
+Les données sont saisies une fois par jour, à raison d'une ligne par jour et d'une colonne par donnée. Le tableur actuel en compte une cinquantaine.
+
+Des feuilles de résumé donnent la moyenne, le maximum et le minimum par semaine, par mois et par année. Chaque nouvelle période demande d'écrire des formules qui désignent les bonnes lignes, par exemple :
+
+- moyenne simple : `=round(average(jours!AT1081:AT1111); 1)`
+- moyenne pondérée par une autre colonne : `=round(SUMPRODUCT(jours!AU1081:AU1111;jours!AV1081:AV1111)/sum(jours!AV1081:AV1111);1)`
+
+Ce travail est répétitif et source d'erreurs que rien ne signale. L'analyse du tableur actuel, qui couvre environ trois ans, le montre pour les semaines :
+
+- 22 plages de cellules sur 7 601 ne correspondent pas à la bonne période ;
+- pendant 3 semaines, une moyenne et un minimum ont été intervertis ;
+- 16 résultats affichés sur 6 665 vérifiés sont donc faux ;
+- 2 valeurs mal tapées (un point-virgule au lieu de la virgule) sont prises pour du texte et ignorées dans les moyennes.
+
+La saisie elle-même n'est pas le problème à résoudre.
+
+## Utilisateurs
+
+Une personne seule, qui pratique le suivi de soi (*quantified self*), saisit ses données chaque jour et les consulte pour comprendre leur évolution. Elle choisit ce qu'elle suit : sommeil, météo, activité physique, scores de jeu, ou toute autre donnée quotidienne. Rien dans le produit ne doit dépendre d'une personne ou d'une liste de données particulière.
+
+## Objectifs et mesures
+
+| Objectif | Mesure | Cible |
+|---|---|---|
+| Ne plus créer les périodes à la main | Actions manuelles pour obtenir le résumé d'une nouvelle semaine, d'un nouveau mois ou d'une nouvelle année | 0 |
+| Pouvoir se fier aux résumés | Écarts inexpliqués avec le tableur sur une même période | 0 |
+| Suivre n'importe quelle donnée | Modifications du code pour ajouter une donnée à suivre | 0 |
+| Voir l'évolution | Données numériques dont l'évolution est consultable dans le temps | toutes |
+| Ne pas alourdir la saisie | Durée de saisie d'une journée, comparée au tableur | pas plus longue ; durée actuelle à définir |
+
+## Périmètre
+
+### Dans la première version
+
+- Choix des données suivies
+- Saisie et correction d'une journée
+- Résumés automatiques par semaine, par mois et par année
+- Visualisation de l'évolution
+- Commentaires sur une journée ou une période
+- Reprise de l'historique du tableur
+
+### Plus tard
+
+1. Recherche de corrélations entre les données
+2. Prédictions simples
+
+Ces deux étapes auront leur propre PRD. Elles supposent un historique fiable, que la première version doit fournir.
+
+### Hors périmètre
+
+- **Plusieurs utilisateurs** : le produit s'adresse à une personne seule.
+- **Onglets d'archives du tableur** : plus anciens et organisés autrement, ils ne sont pas repris. Seul l'onglet quotidien actuel l'est, avec les commentaires de semaine et de mois.
+- **Accélération de la saisie** : aucune piste claire à ce jour. La première version doit seulement ne pas faire moins bien que le tableur.
+
+## Exigences
+
+### EX-01 : Choisir les données suivies (indispensable)
+
+En tant que personne qui suit ses données, je veux définir moi-même ce que je suis afin d'adapter l'outil à mes besoins, qui changent avec le temps.
+
+Critères d'acceptation :
+
+- Je peux ajouter une donnée, avec son nom, son type et son groupe (« météo », « sport »…), sans modifier le code.
+- Une donnée est de type nombre ou texte.
+- Pour chaque donnée de type nombre, je choisis les résumés à calculer parmi moyenne, minimum, maximum, moyenne pondérée (EX-05) et progression (EX-08), ainsi que le nombre de décimales affichées.
+- Je peux renommer une donnée, ou cesser de la suivre, sans perdre les valeurs déjà saisies.
+- Une donnée ajoutée aujourd'hui apparaît comme non renseignée pour les jours passés, et non comme valant zéro.
+
+### EX-02 : Saisir une journée (indispensable)
+
+En tant que personne qui suit ses données, je veux enregistrer les valeurs d'une journée afin de constituer mon historique.
+
+Critères d'acceptation :
+
+- Je peux saisir toutes les données suivies d'une journée, ainsi qu'un commentaire libre.
+- Je peux enregistrer une journée incomplète et la compléter plus tard.
+- Une valeur absente reste distincte de zéro.
+- Une valeur incompatible avec le type de la donnée est refusée, avec un message qui dit laquelle : `12;5` n'est pas accepté comme nombre.
+
+### EX-03 : Corriger une journée passée (indispensable)
+
+En tant que personne qui suit ses données, je veux modifier une journée passée afin de réparer un oubli ou une erreur.
+
+Critères d'acceptation :
+
+- Je peux ouvrir et modifier n'importe quelle journée passée.
+- Après une correction, les résumés de la semaine, du mois et de l'année concernés sont justes sans autre action de ma part.
+
+### EX-04 : Obtenir les résumés sans les créer (indispensable)
+
+En tant que personne qui suit ses données, je veux que les résumés par semaine, par mois et par année se construisent seuls afin de ne plus écrire de formules.
+
+Critères d'acceptation :
+
+- Dès qu'une journée est saisie, sa semaine, son mois et son année ont un résumé.
+- Le résumé donne, pour chaque donnée, les résultats choisis dans EX-01, avec le nombre de décimales choisi.
+- Les jours sans valeur sont ignorés dans le calcul.
+- Une donnée de type texte n'a pas de résumé calculé.
+- Les semaines suivent la norme ISO 8601 : elles vont du lundi au dimanche et appartiennent à l'année de leur jeudi. Du 30 décembre 2024 au 5 janvier 2025, c'est la semaine 1 de 2025.
+- Une période en cours est signalée comme incomplète.
+
+### EX-05 : Calculer une moyenne pondérée (indispensable)
+
+En tant que personne qui suit ses données, je veux pondérer la moyenne d'une donnée par une autre afin d'obtenir un résultat juste quand les jours n'ont pas le même poids, par exemple un score moyen selon le nombre d'essais.
+
+Critères d'acceptation :
+
+- Je peux désigner, pour une donnée, celle qui sert de poids.
+- Avec une moyenne de 10 sur 1 essai un jour et de 20 sur 3 essais le lendemain, le résumé affiche 17,5.
+- Si la somme des poids est nulle, le résumé indique qu'il n'y a pas de résultat, sans erreur.
+
+### EX-06 : Voir l'évolution (indispensable)
+
+En tant que personne qui suit ses données, je veux visualiser une donnée dans le temps afin de repérer une tendance ou un changement.
+
+Critères d'acceptation :
+
+- Je peux afficher l'évolution de toute donnée numérique, par jour, semaine, mois ou année.
+- Je peux choisir la période affichée.
+- Une absence de valeur se voit comme une absence, et non comme un zéro.
+
+### EX-07 : Reprendre l'historique du tableur (important)
+
+En tant que personne qui suit déjà ses données, je veux importer mes journées passées afin de garder mon historique et de quitter le tableur.
+
+Critères d'acceptation :
+
+- Toutes les journées de l'onglet quotidien du tableur sont présentes après l'import, avec leurs valeurs et leurs commentaires.
+- Un tiret (`-`) ou une case vide est repris comme une absence de valeur.
+- Les commentaires de semaine et de mois sont repris et rattachés aux mêmes dates que dans le tableur, dont la numérotation des semaines diffère de la norme ISO.
+- Les valeurs qui n'ont pas pu être reprises sont listées, avec leur date et leur raison.
+- Sur une année complète, les résumés de Vidimost et ceux du tableur sont identiques, ou l'écart est expliqué, par exemple par une erreur de plage du tableur.
+
+### EX-08 : Mesurer une progression (indispensable)
+
+En tant que personne qui suit ses données, je veux connaître le gain ou la perte d'une donnée sur une période afin de suivre un niveau, comme un classement, pour lequel une moyenne dit peu de chose.
+
+Critères d'acceptation :
+
+- Je peux choisir la progression comme résumé d'une donnée de type nombre.
+- La progression est la dernière valeur de la période moins la dernière valeur connue avant son début : de 1 200 à 1 230, le résumé affiche +30.
+- Sans valeur antérieure ou sans valeur dans la période, le résumé indique qu'il n'y a pas de résultat.
+
+### EX-09 : Commenter une période (important)
+
+En tant que personne qui suit ses données, je veux ajouter un commentaire à une semaine, un mois ou une année afin de noter ce qui explique ses résultats.
+
+Critères d'acceptation :
+
+- Je peux écrire, modifier et effacer un commentaire sur toute période résumée.
+- Le commentaire est affiché avec le résumé de la période.
+
+## Contraintes
+
+- **Appareil** : la saisie se fait sur un ordinateur.
+- **Hébergement** : le produit et ses données restent sur la machine de l'utilisateur pour l'instant.
+- **Données personnelles** : une partie des données peut concerner la santé. Elles ne doivent être accessibles qu'à leur propriétaire.
+- **Dépôt public** : aucune donnée réelle, ni aucune liste personnelle de données suivies, ne doit figurer dans le dépôt. Les exemples et les tests utilisent des données fictives.
+
+## Risques
+
+- **Des résumés différents du tableur** : le tableur contient des erreurs, donc un écart ne vient pas forcément de Vidimost. À vérifier en comparant une année complète et en examinant chaque écart.
+- **Une saisie plus lente que le tableur** : une cinquantaine de valeurs par jour rend tout détour coûteux, et l'outil serait vite abandonné. À vérifier en saisissant une semaine réelle avec un premier prototype.
+- **Des corrélations trompeuses, plus tard** : avec une cinquantaine de données, plus de mille paires sont possibles, et certaines sembleront liées par hasard. Le PRD des corrélations devra en tenir compte.
+
+## Questions ouvertes
+
+1. Combien de temps prend aujourd'hui la saisie d'une journée ? Bloque la mesure de l'objectif sur la saisie.
+2. Certaines données, comme la météo, doivent-elles être récupérées automatiquement un jour ? Ne bloque pas la première version.
