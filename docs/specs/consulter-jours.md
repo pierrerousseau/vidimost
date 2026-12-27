@@ -1,6 +1,6 @@
 # Spec : Consulter les valeurs jour par jour, une année à la fois
 
-- **Statut :** Implémentée
+- **Statut :** Contrôlée
 - **Issue :** à créer
 - **Mis à jour le :** 2026-12-27
 - **Références :** `EX-02`, `EX-03` (consultation des journées, [PRD](../prd/produit.md)), [dictionnaire de données](../datamodel/dd.md)
