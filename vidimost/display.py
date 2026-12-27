@@ -43,8 +43,8 @@ PERIOD_TYPE_LABELS: dict[PeriodType, str] = {
 }
 # Affiché quand un résumé n'a pas de résultat, pour le distinguer de zéro.
 NO_RESULT = "–"
-# Chiffres fiables d'un résultat. Les suivants viennent de l'imprécision des calculs :
-# 1230,3 - 1200,1 donne 30,200000000000045.
+# Chiffres fiables d'un résultat. Les suivants viennent de son écriture en binaire :
+# 1,15 y vaut 1,1499999999999999112.
 RELIABLE_DIGITS = 15
 
 
