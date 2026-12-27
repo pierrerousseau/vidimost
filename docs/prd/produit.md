@@ -36,7 +36,7 @@ Une personne seule, qui pratique le suivi de soi (*quantified self*), saisit ses
 | Pouvoir se fier aux résumés | Écarts inexpliqués avec le tableur sur une même période | 0 |
 | Suivre n'importe quelle donnée | Modifications du code pour ajouter une donnée à suivre | 0 |
 | Voir l'évolution | Données numériques dont l'évolution est consultable dans le temps | toutes |
-| Ne pas alourdir la saisie | Durée de saisie d'une journée, comparée au tableur | pas plus longue ; durée actuelle à définir |
+| Ne pas alourdir la saisie | Durée de saisie d'une journée, comparée au tableur | pas plus longue ; environ 1 minute aujourd'hui, estimation à chronométrer |
 
 ## Périmètre
 
@@ -89,6 +89,7 @@ Critères d'acceptation :
 
 - Je peux saisir toutes les données suivies d'une journée, ainsi qu'un commentaire libre.
 - Je peux enregistrer une journée incomplète et la compléter plus tard.
+- Une journée future est refusée.
 - Une valeur absente reste distincte de zéro.
 - Une valeur incompatible avec le type de la donnée est refusée, avec un message qui dit laquelle : `12;5` n'est pas accepté comme nombre.
 
@@ -180,5 +181,4 @@ Critères d'acceptation :
 
 ## Questions ouvertes
 
-1. Combien de temps prend aujourd'hui la saisie d'une journée ? Bloque la mesure de l'objectif sur la saisie.
-2. Certaines données, comme la météo, doivent-elles être récupérées automatiquement un jour ? Ne bloque pas la première version.
+1. Certaines données, comme la météo, doivent-elles être récupérées automatiquement un jour ? Ne bloque pas la première version.
