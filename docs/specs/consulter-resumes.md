@@ -38,7 +38,8 @@ Un résultat s'affiche avec une virgule et exactement le nombre de décimales de
 
 ## Hors périmètre
 
-- Comparer les résumés avec ceux du tableur (`EX-07`), afficher ou écrire le commentaire d'une période (`EX-09`), et les graphiques (`EX-06`) : specs suivantes de l'[index](README.md).
+- Comparer les résumés avec ceux du tableur (`EX-07`) : vérification faite une fois, dont le résultat est dans le [plan](../plans/consulter-resumes.md).
+- Afficher ou écrire le commentaire d'une période (`EX-09`), et les graphiques (`EX-06`) : specs suivantes de l'[index](README.md).
 - Filtrer les colonnes ou les périodes, trier le tableau ou l'exporter.
 
 ## Critères d'acceptation
