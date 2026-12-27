@@ -1,6 +1,6 @@
 # Spec : Donner un style cohérent à toutes les pages
 
-- **Statut :** Implémentée
+- **Statut :** Contrôlée
 - **Issue :** à créer
 - **Mis à jour le :** 2026-12-27
 - **Références :** [PRD](../prd/produit.md) (contraintes), [ADR-0005](../adr/0005-ecrire-l-interface-en-html-avec-peu-de-javascript.md), [palette](../palette.png)
