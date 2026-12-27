@@ -13,6 +13,8 @@ Lis `README.md`, `CLAUDE.md`, les PRD de `docs/prd/`, les ADR de `docs/adr/` et 
 
 Si `docs/datamodel/` existe, lis-le aussi : la spec reprend ses mnémoniques et ses entités. Si elle demande une donnée ou une règle que le modèle ne contient pas, signale-le et propose l'étape concernée de la skill `datamodel`, comme `/datamodel dd`.
 
+Lis aussi `docs/differe.md`, la liste des remarques mises de côté. Si l'une d'elles touche au sujet, propose au développeur de la traiter dans cette spec.
+
 Si une spec couvre déjà le sujet, mets-la à jour au lieu d'en créer une autre. Si l'index a une ligne `À rédiger` sur ce sujet, pars de son titre, de sa user story, de ses exigences et de ses dépendances.
 
 Dans les trois cas suivants, ne commence pas tout de suite la spec :
@@ -110,6 +112,8 @@ Tiens à jour `docs/specs/README.md`, l'index qui permet de s'y retrouver sans o
 Une spec `À rédiger` y figure avec une user story provisoire et un titre sans lien, puisque son fichier n'existe pas encore.
 
 « Dépend de » cite les specs à implémenter avant celle-ci, avec un lien quand leur fichier existe, et reste vide sinon. Ajoute les nouvelles specs à la fin du tableau, ou reprends leur ligne si elle était `À rédiger`. Les parties d'une spec découpée se suivent, à la place de la ligne d'origine s'il y en avait une, pour qu'on les lise ensemble. Mets à jour la ligne dès que le titre, la user story, les exigences, les dépendances, le statut ou l'issue change.
+
+Note dans `docs/differe.md`, au format indiqué en tête du fichier, les petites remarques sans rapport avec la spec faites en chemin, comme un défaut du code actuel ou une incohérence entre documents. Ce qui manque à la spec elle-même va dans ses « Questions ouvertes ».
 
 Donne ensuite le chemin du fichier et liste dans la conversation les questions ouvertes, hypothèses comprises. Après un découpage, liste aussi les parties inscrites à l'index et propose de rédiger la suivante. Inutile de recopier le document, qui se relit mieux dans l'éditeur.
 

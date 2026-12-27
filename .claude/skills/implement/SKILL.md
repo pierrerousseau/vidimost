@@ -33,6 +33,7 @@ Lis `CLAUDE.md`, la spec et ce qu'elle cite (exigences, ADR, specs dont elle dé
 
 - **La spec est prête.** Si elle est en `Brouillon`, si une question bloquante reste ouverte ou si une spec dont elle dépend n'est pas `Implémentée`, signale-le et attends la décision du développeur : le code devrait sinon deviner ce qui manque.
 - **Un plan existe déjà.** Reprends-le à la première étape non cochée. Les modifications non indexées appartiennent sans doute à cette étape : relis-les avant de continuer.
+- **Des remarques attendent.** Lis `docs/differe.md` et signale celles qui touchent au code concerné : le développeur décide si le plan les traite.
 - **Le dépôt est propre.** Regarde `git status`. Si des modifications sans rapport sont présentes, indexées ou non, demande quoi en faire avant de coder, car elles se mêleraient à la relecture et au commit.
 
 ## 3. Écrire le plan
@@ -78,16 +79,17 @@ Présente le plan, puis termine ton message et attends. Ne code rien avant la va
 
 Pour chaque étape :
 
-1. **Coder** uniquement cette étape, en suivant les ADR acceptés et les conventions du code. Signale ce que tu remarques d'autre sans y toucher.
+1. **Coder** uniquement cette étape, en suivant les ADR acceptés et les conventions du code. Ce que tu remarques d'autre, note-le dans `docs/differe.md`, au format indiqué en tête du fichier, sans y toucher dans le code. Un défaut introduit par l'étape se corrige tout de suite.
 2. **Vérifier** avec le contrôle prévu dans le plan, puis avec les commandes de la section « Vérifications » de `CLAUDE.md`.
 3. **Préparer la relecture** : lance `git add -N <fichier>` sur chaque nouveau fichier, sinon il n'apparaîtrait pas dans `git diff`. N'indexe aucun contenu.
 4. **Faire une pause** : termine ton message et attends, même si tout semble bon. Donne :
    - **Fait :** le résultat et les fichiers modifiés ;
    - **Vérifié :** les commandes lancées et leur résultat réel, échecs compris ;
    - **À regarder :** les choix discutables et les passages délicats ;
+   - **Noté :** les remarques ajoutées à `docs/differe.md`, s'il y en a ;
    - **Suite :** l'étape suivante, en une ligne.
 5. **Corriger** si le développeur le demande, revérifier, puis refaire une pause.
-6. **Indexer une fois l'étape validée** : relis `git diff`, car le développeur a pu retoucher le code, coche l'étape dans le plan, puis lance `git add` en nommant les fichiers de l'étape et le plan. N'utilise ni `git add -A` ni `git add .`, qui prendraient aussi ce qui n'a pas été relu. Vérifie avec `git status` qu'il ne reste rien de l'étape, puis passe à la suivante.
+6. **Indexer une fois l'étape validée** : relis `git diff`, car le développeur a pu retoucher le code, coche l'étape dans le plan, puis lance `git add` en nommant les fichiers de l'étape, le plan, et `docs/differe.md` s'il a changé. N'utilise ni `git add -A` ni `git add .`, qui prendraient aussi ce qui n'a pas été relu. Vérifie avec `git status` qu'il ne reste rien de l'étape, puis passe à la suivante.
 
 Une question ou une remarque ne vaut pas validation. Dans le doute, demande. Si une étape déjà validée doit changer, dis-le : la modification apparaîtra dans `git diff` et sera relue comme le reste.
 
@@ -105,8 +107,9 @@ Après la validation de la dernière étape :
 
 1. Relance toutes les commandes de la section « Vérifications » de `CLAUDE.md`.
 2. Pour une spec, contrôle chaque critère `CA-n` et coche ceux que tu as réellement vérifiés. Demande au développeur de confirmer ceux qui se contrôlent à la main. Si tous sont cochés, passe la spec et sa ligne de l'index à `Implémentée`. Sinon, garde `Validée` et dis ce qui manque.
-3. Passe le plan à `Terminé` si tout est fait, relance `uv run python tools/check_docs.py` pour contrôler les états, et montre ces dernières modifications de documents avant de les indexer.
-4. Propose un message de commit au format de `CLAUDE.md`, qui couvre tout ce qui est indexé. Rappelle les écarts avec la spec et ce qui n'a pas pu être vérifié.
-5. Propose aussi une relecture indépendante avec `/check <slug>`, avant ou après le commit.
+3. Retire de `docs/differe.md` les remarques que ce travail a réglées, et ajoutes-y les limites connues qui restent.
+4. Passe le plan à `Terminé` si tout est fait, relance `uv run python tools/check_docs.py` pour contrôler les états, et montre ces dernières modifications de documents avant de les indexer.
+5. Propose un message de commit au format de `CLAUDE.md`, qui couvre tout ce qui est indexé. Rappelle les écarts avec la spec et ce qui n'a pas pu être vérifié.
+6. Propose aussi une relecture indépendante avec `/check <slug>`, avant ou après le commit.
 
 Ne commite que sur demande, et ne pousse jamais.

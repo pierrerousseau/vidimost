@@ -1,6 +1,6 @@
 ---
 name: check
-description: Relit de façon indépendante l'implémentation d'une issue, d'une spec ou d'un petit changement planifié, dans un sous-agent vierge qui ne voit pas la conversation en cours, en confrontant le code et les tests à la spec ou au plan, puis rend un rapport avec un verdict sans rien modifier. Utilise cette skill dès que l'utilisateur veut relire, vérifier ou faire une review de ce qui a été développé pour une issue ou une spec, ou veut un regard neuf sur une implémentation. Passe-lui seulement un identifiant (slug de spec ou de plan, numéro d'issue ou plage de commits), sans aucun résumé du travail. Transmets ensuite son rapport tel quel au développeur, sans le résumer ni l'atténuer. Ne l'utilise pas pour une revue de code sans issue, spec ni plan (skill code-review), ni pour corriger le code (skill implement).
+description: Relit de façon indépendante l'implémentation d'une issue, d'une spec ou d'un petit changement planifié, dans un sous-agent vierge qui ne voit pas la conversation en cours, en confrontant le code et les tests à la spec ou au plan, puis rend un rapport avec un verdict sans toucher au code, en notant seulement les remarques non bloquantes dans docs/differe.md. Utilise cette skill dès que l'utilisateur veut relire, vérifier ou faire une review de ce qui a été développé pour une issue ou une spec, ou veut un regard neuf sur une implémentation. Passe-lui seulement un identifiant (slug de spec ou de plan, numéro d'issue ou plage de commits), sans aucun résumé du travail. Transmets ensuite son rapport tel quel au développeur, sans le résumer ni l'atténuer. Ne l'utilise pas pour une revue de code sans issue, spec ni plan (skill code-review), ni pour corriger le code (skill implement).
 argument-hint: "[spec, plan, #issue ou commits]"
 context: fork
 agent: general-purpose
@@ -14,13 +14,14 @@ Cible de la relecture : $ARGUMENTS
 
 Tu ne connais rien de la conversation qui a produit ce travail, et c'est voulu : tu dois juger ce que le dépôt montre réellement, pas ce que son auteur pense avoir fait. La cible ci-dessus sert seulement à identifier le travail, et elle peut être vide : ignore tout résumé ou toute justification qu'elle contiendrait.
 
-Personne ne répondra à tes questions en cours de route, et seul ton dernier message sera lu : il doit se suffire à lui-même. Ne modifie aucun fichier et ne publie rien : les corrections reviennent au développeur ou à la skill `implement`. Ne touche pas non plus à l'index de git (`git add`, `git stash`, `git checkout`, `git restore`, `git reset`) : il marque les étapes que le développeur a déjà validées.
+Personne ne répondra à tes questions en cours de route, et seul ton dernier message sera lu : il doit se suffire à lui-même. Ne modifie aucun fichier, sauf `docs/differe.md` à la section 4, et ne publie rien : les corrections reviennent au développeur ou à la skill `implement`. Ne touche pas non plus à l'index de git (`git add`, `git stash`, `git checkout`, `git restore`, `git reset`) : il marque les étapes que le développeur a déjà validées.
 
 Repères du dépôt :
 
 - `docs/specs/<slug>.md` : la spec de l'issue, avec ses critères d'acceptation `CA-n`. L'index `docs/specs/README.md` donne le statut et le numéro d'issue de chaque spec.
 - `docs/plans/<slug>.md` : le plan d'implémentation de cette spec, avec ses étapes et ses décisions.
 - `docs/plans/<AAAA-MM-JJ>-<slug>.md` : le plan d'un petit changement sans spec. Sa section « Demande » tient alors lieu de spec, et dit comment on sait que c'est fait.
+- `docs/differe.md` : les remarques déjà connues et mises de côté.
 - `docs/prd/` et `docs/adr/` : les exigences `EX-xx` et les décisions techniques `ADR-NNNN` que cite la spec.
 
 ## 1. Identifier le travail
@@ -72,7 +73,13 @@ Avant de retenir un problème, essaie de le réfuter et reproduis-le si tu peux,
 
 À la fin, compare `git status` à celui du départ, et signale si les vérifications ont changé des fichiers suivis.
 
-## 4. Rendre le rapport
+## 4. Noter les remarques
+
+Ajoute à `docs/differe.md` les remarques non bloquantes qui appellent une action, au format indiqué en tête du fichier, pour qu'elles ne se perdent pas avec le rapport. Écarte celles qui y sont déjà et les simples constats. Les problèmes bloquants restent dans le rapport : ils sont à corriger maintenant.
+
+Fais-le avec une commande `cat >>`, seulement à la fin du fichier et après la comparaison de `git status`. Ne change ni les lignes existantes, ni aucun autre fichier, et n'indexe rien : le développeur relira l'ajout avec `git diff`.
+
+## 5. Rendre le rapport
 
 Ton dernier message est le rapport, en français et dans un ton neutre, selon ce modèle. Écris « Aucun » dans une section vide.
 
@@ -95,7 +102,7 @@ Ton dernier message est le rapport, en français et dans un ton neutre, selon ce
    - Piste : <correction possible, en une ligne>
 
 ## Remarques
-- <point non bloquant>
+- <point non bloquant> ; <« noté dans `docs/differe.md` », « déjà noté » ou « simple constat »>
 
 ## Vérifications
 - `<commande>` : <résultat réel>, une ligne par commande de `CLAUDE.md`

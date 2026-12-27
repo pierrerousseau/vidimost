@@ -88,6 +88,6 @@ priment.
   l'accessibilité.
 - **Règle du boy scout, bornée** : laisser propre ce qu'on touche, mais ne
   rien faire au-delà de la demande — le reste se **signale**, il ne se
-  corrige pas d'office. Un défaut antérieur au travail en cours s'inscrit
-  dans `docs/differe.md` ; un défaut que ce travail introduit se corrige
-  tout de suite.
+  corrige pas d'office. Un défaut antérieur au travail en cours, ou une
+  remarque de relecture non bloquante, s'inscrit dans `docs/differe.md` ;
+  tout autre défaut que ce travail introduit se corrige tout de suite.
