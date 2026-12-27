@@ -17,12 +17,15 @@ Le développeur relit le travail étape par étape, pendant qu'il est encore fac
 | Correction d'un bug | Passe tout de suite à la skill `fix`, sans écrire de plan. |
 | Une spec de `docs/specs/`, issue de la skill `spec` | Suis les sections 2 à 5, une seule spec à la fois. |
 | Un changement sans spec | Voir « Petit changement » ci-dessous. |
+| Un rapport de la skill `check` au verdict `À corriger` | Voir « Retour de contrôle » ci-dessous. |
 
 Il y a bug quand le code ne fait pas ce qui était prévu. Si le comportement est conforme mais ne convient plus, c'est un changement. Une correction demandée pendant la relecture d'une étape fait partie de cette étape et reste ici.
 
 Si aucune demande n'est précisée, cherche un plan `En cours` dans `docs/plans/`, puis les specs `Validée` de `docs/specs/README.md`, et propose un choix.
 
 **Petit changement.** Estime le nombre d'étapes avant d'écrire quoi que ce soit, selon les règles de la section 3. S'il en faut plus de 2, ne code pas : dis pourquoi et demande au développeur s'il veut lancer la skill `spec`. Ne grossis pas les étapes pour passer sous cette limite. Si l'estimation est dépassée en cours de route, arrête-toi et pose la même question. Si le changement modifie un comportement décrit par une spec, propose aussi de mettre cette spec à jour.
+
+**Retour de contrôle.** Reprends le plan relu et ajoute-lui une étape par critère non conforme ou problème bloquant, même s'il s'agit d'un bug. Ces étapes ne comptent pas dans la limite des petits changements. Vérifie d'abord chaque constat dans le code, et dis lesquels te semblent faux au lieu de les corriger. Repasse le plan à `En cours`, décoche les critères non conformes dans la spec, et repasse la spec et sa ligne de l'index à `Validée`. Fais valider ces étapes, puis suis les sections 4 et 5.
 
 ## 2. Préparer
 
@@ -104,5 +107,6 @@ Après la validation de la dernière étape :
 2. Pour une spec, contrôle chaque critère `CA-n` et coche ceux que tu as réellement vérifiés. Demande au développeur de confirmer ceux qui se contrôlent à la main. Si tous sont cochés, passe la spec et sa ligne de l'index à `Implémentée`. Sinon, garde `Validée` et dis ce qui manque.
 3. Passe le plan à `Terminé` si tout est fait, et montre ces dernières modifications de documents avant de les indexer.
 4. Propose un message de commit au format de `CLAUDE.md`, qui couvre tout ce qui est indexé. Rappelle les écarts avec la spec et ce qui n'a pas pu être vérifié.
+5. Propose aussi une relecture indépendante avec `/check <slug>`, avant ou après le commit.
 
 Ne commite que sur demande, et ne pousse jamais.
