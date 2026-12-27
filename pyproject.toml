@@ -1,0 +1,26 @@
+[project]
+name = "vidimost"
+version = "0.1.0"
+description = "Historique et évolution de données quotidiennes"
+requires-python = ">=3.12"
+dependencies = []
+
+[dependency-groups]
+dev = ["basedpyright", "pytest", "ruff"]
+
+[tool.uv]
+package = false
+
+[tool.ruff.lint]
+# ANN : annotations, B : pièges, C90 : complexité, ERA : code commenté,
+# I : imports, UP : syntaxe moderne.
+select = ["ANN", "B", "C90", "E", "ERA", "F", "I", "UP"]
+
+[tool.basedpyright]
+include = ["tools", "tests"]
+reportAny = "error"
+reportExplicitAny = "error"
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]

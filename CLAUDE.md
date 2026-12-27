@@ -21,6 +21,22 @@ Ne jamais exécuter `git push` : l'utilisateur pousse lui-même.
 - **Format et lint** : `ruff`.
 - **Types** : toutes les fonctions sont annotées et vérifiées par `basedpyright`. `Any` est interdit. Les données structurées, comme les lignes lues en base, sont des `TypedDict`.
 
+## Vérifications
+
+À lancer avant de déclarer un travail fini ; toutes doivent passer :
+
+```bash
+uv run ruff format --check .
+uv run ruff check .
+uv run basedpyright
+uv run pytest
+uv run python tools/check_docs.py
+```
+
+La dernière contrôle que les états des specs, des plans et de l'index se tiennent. Un seul test : `uv run pytest tests/test_check_docs.py -k <nom>`.
+
+Une erreur se corrige, elle ne se fait pas taire : pas de `noqa`, de `pyright: ignore` ni de règle désactivée sans l'accord du développeur.
+
 ## Tests
 
 Uniquement des tests unitaires, avec `pytest` : pas de test d'intégration, ni de test de bout en bout dans un navigateur. Les fonctions qui exécutent du SQL se testent sur une base SQLite en mémoire, car une requête fausse ne se voit qu'à l'exécution (ADR-0006).
