@@ -1,0 +1,59 @@
+# Dictionnaire de données
+
+Statut : validé · Mis à jour le 2026-12-27
+
+S'appuie sur le [PRD](../prd/produit.md) et sur la structure du tableur actuel. Les exemples sont fictifs.
+
+**Vocabulaire.** Une « mesure » est ce que le PRD appelle une donnée suivie : le sommeil, le nombre de pas, un score. Les colonnes du tableur ne figurent donc pas ici : chacune deviendra une mesure, que l'utilisateur crée et modifie lui-même (EX-01).
+
+## Données élémentaires
+
+| Mnémonique | Description | Type | Format | Divers | Exemple |
+|---|---|---|---|---|---|
+| commentaire-journée | commentaire libre sur la journée | texte | - | facultatif, donnée personnelle | jour de marche |
+| commentaire-période | commentaire libre sur la période | texte | - | facultatif, donnée personnelle | semaine de vacances |
+| date-journée | jour auquel se rapportent les valeurs | date | AAAA-MM-JJ | unique | 2026-03-14 |
+| début-période | premier jour de la période | date | AAAA-MM-JJ | un lundi pour une semaine, le 1er pour un mois, le 1er janvier pour une année | 2026-03-09 |
+| id-groupe | identifiant d'un groupe de mesures | entier | - | séquentiel, unique | 4 |
+| id-mesure | identifiant d'une mesure | entier | - | séquentiel, unique | 12 |
+| mesure-suivie | la mesure est proposée à la saisie | booléen | - | « faux » quand on cesse de la suivre, sans effacer ses valeurs | vrai |
+| nom-groupe | nom d'un groupe de mesures | texte | 50 car. max | unique, modifiable | sport |
+| nom-mesure | nom d'une mesure | texte | 50 car. max | unique dans son groupe, modifiable | pas |
+| nombre-décimales | décimales affichées dans les résumés | entier | - | 0 ou plus, seulement pour un nombre | 1 |
+| ordre-groupe | place du groupe dans le formulaire de saisie | entier | - | positif, modifiable | 2 |
+| ordre-mesure | place de la mesure dans son groupe | entier | - | positif, modifiable | 3 |
+| type-mesure | nature des valeurs de la mesure | texte | - | « nombre » ou « texte », figé dès qu'une valeur existe | nombre |
+| type-période | sorte de période | texte | - | « semaine », « mois » ou « année » | semaine |
+| type-résumé | résumé à calculer pour une mesure | texte | - | « moyenne », « minimum », « maximum », « moyenne pondérée » ou « progression » ; plusieurs possibles par mesure, aucun pour un texte | moyenne |
+| unité-mesure | unité affichée à la saisie et dans les graphiques | texte | 10 car. max | facultatif, seulement pour un nombre | km |
+| valeur-nombre | valeur d'une mesure de type nombre pour une journée | décimal | - | facultatif, peut être négatif, donnée personnelle | 7.5 |
+| valeur-texte | valeur d'une mesure de type texte pour une journée | texte | - | facultatif, donnée personnelle | Lyon |
+
+Une valeur absente n'est pas enregistrée. Elle reste ainsi distincte de zéro (EX-02).
+
+## Données calculées ou composées (non stockées)
+
+Les résumés sont recalculés à partir des valeurs quotidiennes. Une correction (EX-03) ou un changement de réglage s'applique donc aussi aux périodes passées. Seules les journées qui ont une valeur comptent, et l'arrondi à `nombre-décimales` ne se fait qu'à l'affichage.
+
+| Mnémonique | Description | Formule ou composition |
+|---|---|---|
+| année-semaine | année ISO 8601 de la semaine | année du jeudi de la semaine |
+| fin-période | dernier jour de la période | déduit de type-période et de début-période |
+| libellé-période | nom affiché de la période | 2026-S11, 2026-03 ou 2026 |
+| maximum-période | plus grande valeur | maximum des valeur-nombre |
+| minimum-période | plus petite valeur | minimum des valeur-nombre |
+| moyenne-période | moyenne d'une mesure sur la période | somme des valeur-nombre ÷ nombre de valeurs |
+| moyenne-pondérée-période | moyenne d'une mesure, pondérée par une autre | somme des (valeur × poids) ÷ somme des poids, sur les journées où les deux sont présentes ; aucun résultat si la somme des poids est nulle |
+| numéro-semaine | numéro ISO 8601 de la semaine | déduit de début-période |
+| période-incomplète | la période est encore en cours | fin-période est aujourd'hui ou plus tard |
+| progression-période | gain ou perte sur la période | dernière valeur de la période − dernière valeur connue avant début-période ; aucun résultat si l'une manque |
+| rejet-import | valeur du tableur non reprise (EX-07) | date, colonne, contenu d'origine et raison ; affiché à la fin de l'import, non conservé |
+
+La mesure qui sert de poids (EX-05) n'est pas une donnée de plus : c'est un lien entre deux mesures, à traiter dans le MCD.
+
+## Choix à noter
+
+- **id-mesure** : le nom ne suffit pas à désigner une mesure, car il peut changer (EX-01) et exister dans deux groupes. C'est le cas de cinq noms de colonnes du tableur, comme « score ».
+- **id-groupe** : le nom d'un groupe est unique mais modifiable, il ne peut donc pas servir d'identifiant.
+- **type-mesure** : il ne change plus une fois des valeurs saisies, car elles deviendraient incohérentes. Pour en changer, on supprime la mesure, avec ses valeurs, et on la recrée (EX-01).
+- **Suppression d'une mesure qui sert de poids** : elle est refusée tant qu'une autre mesure l'utilise, sinon la moyenne pondérée de celle-ci n'aurait plus de sens.

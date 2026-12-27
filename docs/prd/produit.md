@@ -70,11 +70,16 @@ En tant que personne qui suit ses données, je veux définir moi-même ce que je
 
 Critères d'acceptation :
 
-- Je peux ajouter une donnée, avec son nom, son type et son groupe (« météo », « sport »…), sans modifier le code.
+- Je peux ajouter une donnée à tout moment, avec son nom, son type et son groupe (« météo », « sport »…), sans modifier le code.
 - Une donnée est de type nombre ou texte.
+- Je peux donner une unité à une donnée de type nombre. Elle s'affiche à la saisie et dans les graphiques.
 - Pour chaque donnée de type nombre, je choisis les résumés à calculer parmi moyenne, minimum, maximum, moyenne pondérée (EX-05) et progression (EX-08), ainsi que le nombre de décimales affichées.
-- Je peux renommer une donnée, ou cesser de la suivre, sans perdre les valeurs déjà saisies.
-- Une donnée ajoutée aujourd'hui apparaît comme non renseignée pour les jours passés, et non comme valant zéro.
+- Je peux modifier une donnée (nom, unité, groupe, ordre, décimales, résumés) ou cesser de la suivre, sans perdre les valeurs déjà saisies.
+- Le type d'une donnée ne peut plus changer une fois qu'elle a des valeurs. Pour en changer, je supprime la donnée et je la recrée.
+- Je peux supprimer une donnée. Ses valeurs sont effacées avec elle, après une confirmation qui indique combien le seront.
+- Je peux créer, renommer et ordonner les groupes, et supprimer un groupe vide.
+- Le formulaire de saisie suit l'ordre choisi pour les groupes et les données.
+- Une donnée ajoutée après coup apparaît comme non renseignée pour les jours passés, et non comme valant zéro. Je peux ensuite la renseigner pour ces jours (EX-03).
 
 ### EX-02 : Saisir une journée (indispensable)
 
