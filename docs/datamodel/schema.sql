@@ -2,71 +2,71 @@
 -- Décrit l'état voulu ; voir docs/datamodel/mpd.md.
 -- À chaque connexion : PRAGMA foreign_keys = ON;
 
-CREATE TABLE groupe (
-    id     INTEGER PRIMARY KEY,
-    nom    TEXT    NOT NULL UNIQUE CHECK (length(nom) BETWEEN 1 AND 50),
-    ordre  INTEGER NOT NULL CHECK (ordre > 0)
+CREATE TABLE measure_group (
+    id        INTEGER PRIMARY KEY,
+    name      TEXT    NOT NULL UNIQUE CHECK (length(name) BETWEEN 1 AND 50),
+    position  INTEGER NOT NULL CHECK (position > 0)
 ) STRICT;
 
-CREATE TABLE mesure (
-    id         INTEGER PRIMARY KEY,
-    groupe_id  INTEGER NOT NULL REFERENCES groupe (id),
-    nom        TEXT    NOT NULL CHECK (length(nom) BETWEEN 1 AND 50),
-    ordre      INTEGER NOT NULL CHECK (ordre > 0),
-    suivie     INTEGER NOT NULL DEFAULT 1 CHECK (suivie IN (0, 1)),
-    type       TEXT    NOT NULL CHECK (type IN ('nombre', 'texte')),
-    unite      TEXT    CHECK (length(unite) BETWEEN 1 AND 10),
-    decimales  INTEGER CHECK (decimales >= 0),
-    poids_id   INTEGER CHECK (poids_id <> id),
-    UNIQUE (groupe_id, nom),
-    UNIQUE (id, type),
+CREATE TABLE measure (
+    id          INTEGER PRIMARY KEY,
+    group_id    INTEGER NOT NULL REFERENCES measure_group (id),
+    name        TEXT    NOT NULL CHECK (length(name) BETWEEN 1 AND 50),
+    position    INTEGER NOT NULL CHECK (position > 0),
+    is_tracked  INTEGER NOT NULL DEFAULT 1 CHECK (is_tracked IN (0, 1)),
+    value_type  TEXT    NOT NULL CHECK (value_type IN ('number', 'text')),
+    unit        TEXT    CHECK (length(unit) BETWEEN 1 AND 10),
+    decimals    INTEGER CHECK (decimals >= 0),
+    weight_id   INTEGER CHECK (weight_id <> id),
+    UNIQUE (group_id, name),
+    UNIQUE (id, value_type),
     -- Même type des deux côtés : le poids d'un nombre est un nombre.
-    FOREIGN KEY (poids_id, type) REFERENCES mesure (id, type),
+    FOREIGN KEY (weight_id, value_type) REFERENCES measure (id, value_type),
     CHECK (
-        (type = 'nombre' AND decimales IS NOT NULL)
-        OR (type = 'texte' AND unite IS NULL AND decimales IS NULL AND poids_id IS NULL)
+        (value_type = 'number' AND decimals IS NOT NULL)
+        OR (value_type = 'text' AND unit IS NULL AND decimals IS NULL AND weight_id IS NULL)
     )
 ) STRICT;
-CREATE INDEX mesure_poids_idx ON mesure (poids_id, type);
+CREATE INDEX measure_weight_idx ON measure (weight_id, value_type);
 
-CREATE TABLE resume_choisi (
-    mesure_id    INTEGER NOT NULL,
-    type_mesure  TEXT    NOT NULL DEFAULT 'nombre' CHECK (type_mesure = 'nombre'),
-    type_resume  TEXT    NOT NULL CHECK (type_resume IN
-        ('moyenne', 'minimum', 'maximum', 'moyenne pondérée', 'progression')),
-    PRIMARY KEY (mesure_id, type_resume),
-    FOREIGN KEY (mesure_id, type_mesure) REFERENCES mesure (id, type) ON DELETE CASCADE
+CREATE TABLE measure_summary (
+    measure_id    INTEGER NOT NULL,
+    value_type    TEXT    NOT NULL DEFAULT 'number' CHECK (value_type = 'number'),
+    summary_type  TEXT    NOT NULL CHECK (summary_type IN
+        ('mean', 'min', 'max', 'weighted_mean', 'change')),
+    PRIMARY KEY (measure_id, summary_type),
+    FOREIGN KEY (measure_id, value_type) REFERENCES measure (id, value_type) ON DELETE CASCADE
 ) STRICT, WITHOUT ROWID;
 
-CREATE TABLE journee (
-    jour         TEXT NOT NULL PRIMARY KEY CHECK (jour IS date(jour)),
-    commentaire  TEXT CHECK (commentaire <> '')
+CREATE TABLE daily_entry (
+    day      TEXT NOT NULL PRIMARY KEY CHECK (day IS date(day)),
+    comment  TEXT CHECK (comment <> '')
 ) STRICT;
 
-CREATE TABLE valeur (
-    mesure_id    INTEGER NOT NULL,
-    type_mesure  TEXT    NOT NULL,
-    jour         TEXT    NOT NULL REFERENCES journee (jour),
-    nombre       REAL,
-    texte        TEXT    CHECK (texte <> ''),
-    PRIMARY KEY (mesure_id, jour),
+CREATE TABLE daily_value (
+    measure_id    INTEGER NOT NULL,
+    value_type    TEXT    NOT NULL,
+    day           TEXT    NOT NULL REFERENCES daily_entry (day),
+    number_value  REAL,
+    text_value    TEXT    CHECK (text_value <> ''),
+    PRIMARY KEY (measure_id, day),
     -- Fige le type d'une mesure dès qu'elle a une valeur.
-    FOREIGN KEY (mesure_id, type_mesure) REFERENCES mesure (id, type) ON DELETE CASCADE,
+    FOREIGN KEY (measure_id, value_type) REFERENCES measure (id, value_type) ON DELETE CASCADE,
     CHECK (
-        (type_mesure = 'nombre' AND nombre IS NOT NULL AND texte IS NULL)
-        OR (type_mesure = 'texte' AND texte IS NOT NULL AND nombre IS NULL)
+        (value_type = 'number' AND number_value IS NOT NULL AND text_value IS NULL)
+        OR (value_type = 'text' AND text_value IS NOT NULL AND number_value IS NULL)
     )
 ) STRICT, WITHOUT ROWID;
-CREATE INDEX valeur_jour_idx ON valeur (jour);
+CREATE INDEX daily_value_day_idx ON daily_value (day);
 
-CREATE TABLE commentaire_periode (
-    type_periode  TEXT NOT NULL CHECK (type_periode IN ('semaine', 'mois', 'année')),
-    debut         TEXT NOT NULL CHECK (debut IS date(debut)),
-    commentaire   TEXT NOT NULL CHECK (commentaire <> ''),
-    PRIMARY KEY (type_periode, debut),
+CREATE TABLE period_comment (
+    period_type  TEXT NOT NULL CHECK (period_type IN ('week', 'month', 'year')),
+    start_day    TEXT NOT NULL CHECK (start_day IS date(start_day)),
+    comment      TEXT NOT NULL CHECK (comment <> ''),
+    PRIMARY KEY (period_type, start_day),
     CHECK (
-        (type_periode = 'semaine' AND strftime('%w', debut) = '1')
-        OR (type_periode = 'mois' AND strftime('%d', debut) = '01')
-        OR (type_periode = 'année' AND strftime('%m-%d', debut) = '01-01')
+        (period_type = 'week' AND strftime('%w', start_day) = '1')
+        OR (period_type = 'month' AND strftime('%d', start_day) = '01')
+        OR (period_type = 'year' AND strftime('%m-%d', start_day) = '01-01')
     )
 ) STRICT, WITHOUT ROWID;

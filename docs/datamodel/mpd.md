@@ -6,62 +6,64 @@ S'appuie sur le [MCD](mcd.md) et le [dictionnaire de données](dd.md). Le script
 
 SGBD : SQLite 3.37 ou plus ([ADR-0004](../adr/0004-stocker-les-donnees-dans-sqlite.md)), en SQL direct ([ADR-0006](../adr/0006-acceder-aux-donnees-en-sql-direct.md)).
 
+Les noms et les valeurs codées sont en anglais, comme tout le code. L'interface les affiche en français.
+
 ## Modèle logique
 
 Clé primaire en gras, clé étrangère précédée de #.
 
-- groupe (**id**, nom, ordre)
-- mesure (**id**, #groupe_id, nom, ordre, suivie, type, unite, decimales, #poids_id)
-- resume_choisi (**#mesure_id, type_resume**, type_mesure)
-- journee (**jour**, commentaire)
-- valeur (**#mesure_id, #jour**, type_mesure, nombre, texte)
-- commentaire_periode (**type_periode, debut**, commentaire)
+- measure_group (**id**, name, position)
+- measure (**id**, #group_id, name, position, is_tracked, value_type, unit, decimals, #weight_id)
+- measure_summary (**#measure_id, summary_type**, value_type)
+- daily_entry (**day**, comment)
+- daily_value (**#measure_id, #day**, value_type, number_value, text_value)
+- period_comment (**period_type, start_day**, comment)
 
 ## Diagramme
 
 ```mermaid
 erDiagram
-    groupe ||--o{ mesure : "réunit"
-    mesure |o--o{ mesure : "sert de poids à"
-    mesure ||--o{ resume_choisi : "est résumée par"
-    mesure ||--o{ valeur : "est relevée"
-    journee ||--o{ valeur : "contient"
-    groupe {
+    measure_group ||--o{ measure : "réunit"
+    measure |o--o{ measure : "sert de poids à"
+    measure ||--o{ measure_summary : "est résumée par"
+    measure ||--o{ daily_value : "est relevée"
+    daily_entry ||--o{ daily_value : "contient"
+    measure_group {
         INTEGER id PK
-        TEXT nom UK
-        INTEGER ordre
+        TEXT name UK
+        INTEGER position
     }
-    mesure {
+    measure {
         INTEGER id PK
-        INTEGER groupe_id FK
-        TEXT nom
-        INTEGER ordre
-        INTEGER suivie
-        TEXT type
-        TEXT unite
-        INTEGER decimales
-        INTEGER poids_id FK
+        INTEGER group_id FK
+        TEXT name
+        INTEGER position
+        INTEGER is_tracked
+        TEXT value_type
+        TEXT unit
+        INTEGER decimals
+        INTEGER weight_id FK
     }
-    resume_choisi {
-        INTEGER mesure_id PK, FK
-        TEXT type_resume PK
-        TEXT type_mesure FK
+    measure_summary {
+        INTEGER measure_id PK, FK
+        TEXT summary_type PK
+        TEXT value_type FK
     }
-    journee {
-        TEXT jour PK
-        TEXT commentaire
+    daily_entry {
+        TEXT day PK
+        TEXT comment
     }
-    valeur {
-        INTEGER mesure_id PK, FK
-        TEXT jour PK, FK
-        TEXT type_mesure FK
-        REAL nombre
-        TEXT texte
+    daily_value {
+        INTEGER measure_id PK, FK
+        TEXT day PK, FK
+        TEXT value_type FK
+        REAL number_value
+        TEXT text_value
     }
-    commentaire_periode {
-        TEXT type_periode PK
-        TEXT debut PK
-        TEXT commentaire
+    period_comment {
+        TEXT period_type PK
+        TEXT start_day PK
+        TEXT comment
     }
 ```
 
@@ -69,31 +71,39 @@ erDiagram
 
 | Mnémonique | Colonne |
 |---|---|
-| commentaire-journée | journee.commentaire |
-| commentaire-période | commentaire_periode.commentaire |
-| date-journée | journee.jour, valeur.jour |
-| début-période | commentaire_periode.debut |
-| id-groupe | groupe.id, mesure.groupe_id |
-| id-mesure | mesure.id, mesure.poids_id, resume_choisi.mesure_id, valeur.mesure_id |
-| mesure-suivie | mesure.suivie (0 ou 1) |
-| nom-groupe | groupe.nom |
-| nom-mesure | mesure.nom |
-| nombre-décimales | mesure.decimales |
-| ordre-groupe | groupe.ordre |
-| ordre-mesure | mesure.ordre |
-| type-mesure | mesure.type, resume_choisi.type_mesure, valeur.type_mesure |
-| type-période | commentaire_periode.type_periode |
-| type-résumé | resume_choisi.type_resume |
-| unité-mesure | mesure.unite |
-| valeur-nombre | valeur.nombre |
-| valeur-texte | valeur.texte |
+| commentaire-journée | daily_entry.comment |
+| commentaire-période | period_comment.comment |
+| date-journée | daily_entry.day, daily_value.day |
+| début-période | period_comment.start_day |
+| id-groupe | measure_group.id, measure.group_id |
+| id-mesure | measure.id, measure.weight_id, measure_summary.measure_id, daily_value.measure_id |
+| mesure-suivie | measure.is_tracked (0 ou 1) |
+| nom-groupe | measure_group.name |
+| nom-mesure | measure.name |
+| nombre-décimales | measure.decimals |
+| ordre-groupe | measure_group.position |
+| ordre-mesure | measure.position |
+| type-mesure | measure.value_type, measure_summary.value_type, daily_value.value_type |
+| type-période | period_comment.period_type |
+| type-résumé | measure_summary.summary_type |
+| unité-mesure | measure.unit |
+| valeur-nombre | daily_value.number_value |
+| valeur-texte | daily_value.text_value |
+
+Valeurs codées :
+
+| Donnée | Dans le dictionnaire | En base |
+|---|---|---|
+| type-mesure | nombre, texte | `number`, `text` |
+| type-période | semaine, mois, année | `week`, `month`, `year` |
+| type-résumé | moyenne, minimum, maximum, moyenne pondérée, progression | `mean`, `min`, `max`, `weighted_mean`, `change` |
 
 ## Écarts avec le MCD
 
-- **Résumé n'a pas de table.** L'entité ne contient que son identifiant, pris dans une liste fixe de cinq valeurs. Un contrôle sur `type_resume` suffit.
-- **Période ne garde que ses commentaires.** Une période se déduit des dates : seule celle qui a un commentaire est enregistrée, d'où le nom `commentaire_periode`.
+- **Résumé n'a pas de table.** L'entité ne contient que son identifiant, pris dans une liste fixe de cinq valeurs. Un contrôle sur `summary_type` suffit.
+- **Période ne garde que ses commentaires.** Une période se déduit des dates : seule celle qui a un commentaire est enregistrée, d'où le nom `period_comment`.
 - **Couvrir n'est pas stockée**, comme prévu dans le MCD.
-- **Le type de la mesure est répété** dans `valeur` et `resume_choisi`. Cette redondance est contrôlée par une clé étrangère sur (id, type). Elle permet à la base d'exiger une valeur du bon type, de réserver les résumés aux nombres et de figer le type dès qu'une valeur existe.
+- **Le type de la mesure est répété** dans `daily_value` et `measure_summary`. Cette redondance est contrôlée par une clé étrangère sur (id, value_type). Elle permet à la base d'exiger une valeur du bon type, de réserver les résumés aux nombres et de figer le type dès qu'une valeur existe.
 
 ## Règles à la charge du programme
 
@@ -102,8 +112,8 @@ erDiagram
 - N'accepter un commentaire que sur une période qui couvre au moins une journée.
 - Annoncer le nombre de valeurs effacées avant de supprimer une mesure. La base efface ensuite les valeurs et les résumés choisis.
 - Enregistrer l'absence d'un commentaire comme `NULL`, car un texte vide est refusé.
-- Afficher les groupes et les mesures par `ordre`. Deux ordres égaux sont acceptés, pour pouvoir les échanger.
-- Calculer le numéro ISO d'une semaine en Python : SQLite ne le fournit qu'à partir de la version 3.46. Le lundi d'une semaine s'obtient en SQL avec `date(jour, 'weekday 0', '-6 days')`.
+- Afficher les groupes et les mesures par `position`. Deux positions égales sont acceptées, pour pouvoir les échanger.
+- Calculer le numéro ISO d'une semaine en Python : SQLite ne le fournit qu'à partir de la version 3.46. Le lundi d'une semaine s'obtient en SQL avec `date(day, 'weekday 0', '-6 days')`.
 
 ## Vérifications
 
