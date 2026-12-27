@@ -1,6 +1,6 @@
 # Spec : Choisir les résumés d'une mesure
 
-- **Statut :** Validée
+- **Statut :** Implémentée
 - **Issue :** à créer
 - **Mis à jour le :** 2026-12-27
 - **Références :** `EX-01`, `EX-05` (choix du poids), `EX-08` (choix de la progression) ([PRD](../prd/produit.md)), [ADR-0005](../adr/0005-ecrire-l-interface-en-html-avec-peu-de-javascript.md), [ADR-0006](../adr/0006-acceder-aux-donnees-en-sql-direct.md), [dictionnaire de données](../datamodel/dd.md), [MCD](../datamodel/mcd.md)
@@ -43,18 +43,18 @@ Une mesure est créée ou importée sans aucun résumé, et rien ne permet encor
 
 ## Critères d'acceptation
 
-- [ ] **CA-1 :** Quand j'ouvre la page depuis « Mesures », alors toutes les mesures de type nombre y sont, dans l'ordre choisi et avec leurs choix enregistrés, et aucune mesure de type texte n'y est.
-- [ ] **CA-2 :** Quand je change les choix de plusieurs mesures et que j'enregistre une fois, alors une confirmation s'affiche et tous ces choix sont encore là après un redémarrage de Vidimost.
-- [ ] **CA-3 :** Quand je choisis « essais » comme poids de « score », alors « score » a une moyenne pondérée par « essais » ; quand je reviens à « aucune », alors elle n'a plus ni moyenne pondérée ni poids.
-- [ ] **CA-4 :** Quand je décoche tous les résumés d'une mesure, alors elle n'en a plus aucun, et ses valeurs quotidiennes ne changent pas.
-- [ ] **CA-5 :** Quand deux groupes ont chacun une mesure « score », alors la liste des poids permet de les distinguer, et une mesure n'y est jamais proposée pour elle-même.
-- [ ] **CA-6 :** Quand j'utilise le bouton d'une colonne, alors toutes ses cases sont cochées, ou décochées si elles l'étaient toutes, sans changer les autres colonnes ni rien enregistrer.
-- [ ] **CA-7 :** Quand un poids est refusé pour l'une des raisons ci-dessus, alors rien n'est enregistré, le message nomme la mesure et la cause, et tous mes choix sont conservés.
-- [ ] **CA-8 :** Quand une mesure est créée pendant que la page est ouverte, alors enregistrer la page ne change pas ses choix.
-- [ ] **CA-9 :** Quand aucune mesure de type nombre n'existe, alors la page invite à en créer une.
-- [ ] **CA-10 :** Quand je quitte la page avec des choix non enregistrés, alors une confirmation m'est demandée ; sans changement, aucune ne l'est.
-- [ ] **CA-11 :** Quand j'utilise la page au clavier ou avec un lecteur d'écran, alors tout est accessible sans souris, et chaque case et chaque liste annonce sa mesure et son résumé.
-- [ ] **CA-12 :** Quand une demande d'enregistrement vient d'un autre site, alors elle est refusée et rien n'est enregistré.
+- [x] **CA-1 :** Quand j'ouvre la page depuis « Mesures », alors toutes les mesures de type nombre y sont, dans l'ordre choisi et avec leurs choix enregistrés, et aucune mesure de type texte n'y est.
+- [x] **CA-2 :** Quand je change les choix de plusieurs mesures et que j'enregistre une fois, alors une confirmation s'affiche et tous ces choix sont encore là après un redémarrage de Vidimost.
+- [x] **CA-3 :** Quand je choisis « essais » comme poids de « score », alors « score » a une moyenne pondérée par « essais » ; quand je reviens à « aucune », alors elle n'a plus ni moyenne pondérée ni poids.
+- [x] **CA-4 :** Quand je décoche tous les résumés d'une mesure, alors elle n'en a plus aucun, et ses valeurs quotidiennes ne changent pas.
+- [x] **CA-5 :** Quand deux groupes ont chacun une mesure « score », alors la liste des poids permet de les distinguer, et une mesure n'y est jamais proposée pour elle-même.
+- [x] **CA-6 :** Quand j'utilise le bouton d'une colonne, alors toutes ses cases sont cochées, ou décochées si elles l'étaient toutes, sans changer les autres colonnes ni rien enregistrer.
+- [x] **CA-7 :** Quand un poids est refusé pour l'une des raisons ci-dessus, alors rien n'est enregistré, le message nomme la mesure et la cause, et tous mes choix sont conservés.
+- [x] **CA-8 :** Quand une mesure est créée pendant que la page est ouverte, alors enregistrer la page ne change pas ses choix.
+- [x] **CA-9 :** Quand aucune mesure de type nombre n'existe, alors la page invite à en créer une.
+- [x] **CA-10 :** Quand je quitte la page avec des choix non enregistrés, alors une confirmation m'est demandée ; sans changement, aucune ne l'est.
+- [x] **CA-11 :** Quand j'utilise la page au clavier ou avec un lecteur d'écran, alors tout est accessible sans souris, et chaque case et chaque liste annonce sa mesure et son résumé.
+- [x] **CA-12 :** Quand une demande d'enregistrement vient d'un autre site, alors elle est refusée et rien n'est enregistré.
 
 ## Repères techniques
 

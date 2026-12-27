@@ -11,13 +11,16 @@ from vidimost.repository import (
     DailyEntryUpdate,
     NameTakenError,
     NewMeasure,
+    SummaryChoice,
     create_group,
     create_measure,
     list_groups,
     list_measures,
+    list_summary_choices,
     list_tracked_measures,
     read_daily_entry,
     update_daily_entry,
+    update_summary_choices,
 )
 
 
@@ -251,3 +254,89 @@ def test_update_daily_entry_saves_all_or_nothing(
             filled_connection, day, {"values": {1: 5.0, 2: 5.0}, "comment": "autre"}
         )
     assert read_daily_entry(filled_connection, day) == before
+
+
+def test_list_summary_choices_covers_every_number_measure(
+    filled_connection: sqlite3.Connection,
+) -> None:
+    _ = filled_connection.executescript(
+        """
+        INSERT INTO measure_summary (measure_id, summary_type)
+        VALUES (1, 'mean'), (1, 'change'), (1, 'weighted_mean');
+        UPDATE measure SET weight_id = 3 WHERE id = 1;
+        """
+    )
+    assert list_summary_choices(filled_connection) == {
+        1: {"summary_types": {"mean", "change"}, "weight_id": 3},
+        3: {"summary_types": set(), "weight_id": None},
+    }
+
+
+def list_weighted_means(connection: sqlite3.Connection) -> list[int]:
+    """Lit la base directement, car `list_summary_choices` déduit ce résumé du poids."""
+    rows = cast(
+        list[tuple[int]],
+        connection.execute(
+            """
+            SELECT measure_id FROM measure_summary
+            WHERE summary_type = 'weighted_mean' ORDER BY measure_id
+            """
+        ).fetchall(),
+    )
+    return [measure_id for (measure_id,) in rows]
+
+
+def test_update_summary_choices_adds_then_removes(
+    filled_connection: sqlite3.Connection,
+) -> None:
+    day = date(2026, 3, 14)
+    entry = read_daily_entry(filled_connection, day)
+    # Les deux mesures se servent de poids l'une à l'autre.
+    choices: dict[int, SummaryChoice] = {
+        1: {"summary_types": {"mean", "min"}, "weight_id": 3},
+        3: {"summary_types": {"max", "change"}, "weight_id": 1},
+    }
+    update_summary_choices(filled_connection, choices)
+    assert list_summary_choices(filled_connection) == choices
+    assert list_weighted_means(filled_connection) == [1, 3]
+
+    choices = {
+        1: {"summary_types": {"min"}, "weight_id": None},
+        3: {"summary_types": set(), "weight_id": None},
+    }
+    update_summary_choices(filled_connection, choices)
+    assert list_summary_choices(filled_connection) == choices
+    assert list_weighted_means(filled_connection) == []
+    assert read_daily_entry(filled_connection, day) == entry
+
+
+def test_update_summary_choices_keeps_those_it_does_not_mention(
+    filled_connection: sqlite3.Connection,
+) -> None:
+    choice: SummaryChoice = {"summary_types": {"mean"}, "weight_id": 1}
+    update_summary_choices(filled_connection, {3: choice})
+    update_summary_choices(
+        filled_connection, {1: {"summary_types": {"max"}, "weight_id": None}}
+    )
+    assert list_summary_choices(filled_connection)[3] == choice
+    assert list_weighted_means(filled_connection) == [3]
+
+
+def test_update_summary_choices_saves_all_or_nothing(
+    filled_connection: sqlite3.Connection,
+) -> None:
+    update_summary_choices(
+        filled_connection, {1: {"summary_types": {"mean"}, "weight_id": 3}}
+    )
+    before = list_summary_choices(filled_connection)
+    # La mesure 2 est un texte : la base refuse de lui donner un résumé.
+    with pytest.raises(sqlite3.IntegrityError):
+        update_summary_choices(
+            filled_connection,
+            {
+                1: {"summary_types": {"max"}, "weight_id": None},
+                2: {"summary_types": {"mean"}, "weight_id": None},
+            },
+        )
+    assert list_summary_choices(filled_connection) == before
+    assert list_weighted_means(filled_connection) == [1]

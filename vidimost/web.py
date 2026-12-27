@@ -20,21 +20,32 @@ from flask import (
 from werkzeug.wrappers import Response
 
 from vidimost.database import connect
-from vidimost.display import VALUE_TYPE_LABELS, format_day, format_value
+from vidimost.display import (
+    SUMMARY_TYPE_LABELS,
+    VALUE_TYPE_LABELS,
+    format_day,
+    format_value,
+    label_measures,
+)
 from vidimost.errors import SpreadsheetError
 from vidimost.forms import (
     BLANK_MEASURE,
     DayInput,
     MeasureInput,
+    SummaryInput,
     check_day,
     check_day_input,
     check_measure,
     check_name,
+    check_summary_inputs,
+    make_summary_input,
     parse_day,
     parse_day_input,
     parse_measure,
+    parse_summary_inputs,
     read_day_input,
     read_measure_input,
+    read_summary_inputs,
 )
 from vidimost.history import DAY_SHEET, PERIOD_SHEETS, parse_history
 from vidimost.importer import ImportReport, import_history
@@ -44,9 +55,11 @@ from vidimost.repository import (
     create_measure,
     list_groups,
     list_measures,
+    list_summary_choices,
     list_tracked_measures,
     read_daily_entry,
     update_daily_entry,
+    update_summary_choices,
 )
 from vidimost.spreadsheet import read_sheets
 
@@ -133,6 +146,53 @@ def submit_measure(database_path: Path) -> Response | tuple[str, HTTPStatus]:
                 )
         page = render_measures(connection, measure_input=values, measure_errors=errors)
     return page, HTTPStatus.UNPROCESSABLE_ENTITY
+
+
+def render_summary_choices(
+    connection: sqlite3.Connection,
+    inputs: Mapping[int, SummaryInput] | None = None,
+    errors: Mapping[int, str] | None = None,
+) -> str:
+    groups = list_groups(connection)
+    measures = [
+        measure
+        for measure in list_measures(connection)
+        if measure["value_type"] == "number"
+    ]
+    saved_inputs = {
+        id: make_summary_input(choice)
+        for id, choice in list_summary_choices(connection).items()
+    }
+    return render_template(
+        "summary_choices.html",
+        groups=groups,
+        measures=measures,
+        measure_labels=label_measures(groups, measures),
+        summary_type_labels=SUMMARY_TYPE_LABELS,
+        # Une mesure créée depuis l'ouverture de la page garde ses choix enregistrés.
+        choices=saved_inputs | dict(inputs or {}),
+        errors=errors or {},
+        # Ajouté à l'adresse par `submit_summary_choices`.
+        is_saved="saved" in request.args,
+    )
+
+
+def show_summary_choices(database_path: Path) -> str:
+    with closing(connect(database_path)) as connection:
+        return render_summary_choices(connection)
+
+
+def submit_summary_choices(database_path: Path) -> Response | tuple[str, HTTPStatus]:
+    with closing(connect(database_path)) as connection:
+        measures = list_measures(connection)
+        inputs = read_summary_inputs(request.form, measures)
+        labels = label_measures(list_groups(connection), measures)
+        errors = check_summary_inputs(inputs, measures, labels)
+        if errors:
+            page = render_summary_choices(connection, inputs, errors)
+            return page, HTTPStatus.UNPROCESSABLE_ENTITY
+        update_summary_choices(connection, parse_summary_inputs(inputs))
+    return redirect(url_for("show_summary_choices", saved=1), HTTPStatus.SEE_OTHER)
 
 
 def choose_day(read_today: Callable[[], date]) -> Response:
@@ -259,6 +319,17 @@ def create_app(
     app.add_url_rule("/", "show_home", partial(show_home, database_path))
     app.add_url_rule(
         "/measures", "show_measures", partial(show_measures, database_path)
+    )
+    app.add_url_rule(
+        "/summary-choices",
+        "show_summary_choices",
+        partial(show_summary_choices, database_path),
+    )
+    app.add_url_rule(
+        "/summary-choices",
+        "submit_summary_choices",
+        partial(submit_summary_choices, database_path),
+        methods=["POST"],
     )
     app.add_url_rule("/days", "choose_day", partial(choose_day, read_today))
     app.add_url_rule(

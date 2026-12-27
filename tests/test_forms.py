@@ -7,11 +7,14 @@ from vidimost.forms import (
     check_day_input,
     check_measure,
     check_name,
+    check_summary_inputs,
     parse_day,
     parse_day_input,
     parse_measure,
+    parse_summary_inputs,
     read_day_input,
     read_measure_input,
+    read_summary_inputs,
 )
 from vidimost.repository import Measure, ValueType
 
@@ -213,3 +216,35 @@ def test_texts_are_trimmed_and_blank_ones_are_absent() -> None:
 def test_read_day_input_ignores_unknown_measures() -> None:
     fields = {"measure-1": "1", "measure-99": "2", "autre": "3"}
     assert read_day_input(fields, MEASURES) == {"values": {1: "1"}, "comment": ""}
+
+
+def test_summary_inputs_become_choices() -> None:
+    measures = [*MEASURES, make_measure(3, "pluie", "number")]
+    fields = {"mean-1": "on", "change-1": "on", "weight-1": "3", "weight-3": ""}
+    inputs = read_summary_inputs(fields, measures)
+    assert check_summary_inputs(inputs, measures, {1: "météo", 3: "météo"}) == {}
+    assert parse_summary_inputs(inputs) == {
+        1: {"summary_types": {"mean", "change"}, "weight_id": 3},
+        3: {"summary_types": set(), "weight_id": None},
+    }
+
+
+def test_read_summary_inputs_ignores_measures_absent_from_the_form() -> None:
+    fields = {"weight-1": "", "weight-9": "", "mean-2": "on"}
+    assert list(read_summary_inputs(fields, MEASURES)) == [1]
+
+
+@pytest.mark.parametrize(
+    ("weight_id", "message"),
+    [
+        ("9", " : la mesure choisie comme poids n'existe pas."),
+        ("x", " : la mesure choisie comme poids n'existe pas."),
+        ("1", " ne peut pas être son propre poids."),
+        ("2", " : la mesure choisie comme poids est de type texte."),
+    ],
+)
+def test_check_summary_inputs_explains_refusal(weight_id: str, message: str) -> None:
+    inputs = read_summary_inputs({"weight-1": weight_id}, MEASURES)
+    labels = {1: "météo – température", 2: "météo – ciel"}
+    errors = check_summary_inputs(inputs, MEASURES, labels)
+    assert errors == {1: f"« météo – température »{message}"}

@@ -1,0 +1,71 @@
+{% extends "base.html" %}
+{% from "fields.html" import error_attributes, error_message %}
+{% block title %}Choix des résumés{% endblock %}
+{% block content %}
+      <p><a href="{{ url_for('show_measures') }}">Mesures</a></p>
+      <h1>Choix des résumés</h1>
+      {% if is_saved %}
+      <p role="status">Choix enregistrés.</p>
+      {% endif %}
+      {% if errors %}
+      <p role="alert">Rien n'a été enregistré : corrigez les poids signalés ci-dessous.</p>
+      {% endif %}
+      {% if measures %}
+      <form id="summary-form" method="post" action="{{ url_for('submit_summary_choices') }}" autocomplete="off"{% if errors %} data-unsaved{% endif %}>
+      <table>
+        <thead>
+          <tr>
+            <th scope="col">Mesure</th>
+            {% for summary_type, label in summary_type_labels.items() %}
+            <th scope="col" id="{{ summary_type }}-label">{{ label | capitalize }}</th>
+            {% endfor %}
+            <th scope="col">Moyenne pondérée par</th>
+          </tr>
+          <tr>
+            <td></td>
+            {% for summary_type in summary_type_labels %}
+            {% set button_id = "%s-button" % summary_type %}
+            <td><button type="button" id="{{ button_id }}" data-summary-type="{{ summary_type }}" aria-labelledby="{{ button_id }} {{ summary_type }}-label">Tout cocher</button></td>
+            {% endfor %}
+            <td></td>
+          </tr>
+        </thead>
+        {% for group in groups %}
+        {% for measure in measures if measure.group_id == group.id %}
+        {% set choice = choices[measure.id] %}
+        {% set weight_field = "weight-%d" % measure.id %}
+        {% set measure_label = measure_labels[measure.id] %}
+        {% if loop.first %}
+        <tbody>
+          <tr>
+            <th scope="rowgroup" colspan="{{ summary_type_labels | length + 2 }}">{{ group.name }}</th>
+          </tr>
+        {% endif %}
+          <tr>
+            <th scope="row">{{ measure.name }}</th>
+            {% for summary_type, label in summary_type_labels.items() %}
+            <td><input type="checkbox" name="{{ summary_type }}-{{ measure.id }}" aria-label="{{ measure_label }} : {{ label }}"{% if summary_type in choice.summary_types %} checked{% endif %}></td>
+            {% endfor %}
+            <td>
+              <select id="{{ weight_field }}" name="{{ weight_field }}" aria-label="{{ measure_label }} : moyenne pondérée par"{{ error_attributes(weight_field, errors[measure.id]) }}>
+                <option value="">aucune</option>
+                {% for weight_id, weight_label in measure_labels.items() if weight_id != measure.id %}
+                <option value="{{ weight_id }}"{% if weight_id | string == choice.weight_id %} selected{% endif %}>{{ weight_label }}</option>
+                {% endfor %}
+              </select>
+              {{ error_message(weight_field, errors[measure.id]) }}
+            </td>
+          </tr>
+        {% if loop.last %}
+        </tbody>
+        {% endif %}
+        {% endfor %}
+        {% endfor %}
+      </table>
+      <button>Enregistrer</button>
+      </form>
+      <script src="{{ url_for('static', filename='summary_choices.js') }}"></script>
+      {% else %}
+      <p>Aucune mesure de type nombre n'existe. <a href="{{ url_for('show_measures') }}">Créez-en une</a> pour pouvoir choisir ses résumés.</p>
+      {% endif %}
+{% endblock %}

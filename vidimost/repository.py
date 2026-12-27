@@ -1,12 +1,15 @@
 """Requêtes sur les données de Vidimost, réunies ici (ADR-0006)."""
 
 import sqlite3
+from collections import defaultdict
 from collections.abc import Iterable, Mapping, Sequence
 from datetime import date
 from typing import Literal, TypedDict, cast
 
 type ValueType = Literal["number", "text"]
 type PeriodType = Literal["week", "month", "year"]
+# Résumés qui se choisissent sans autre réglage.
+type SimpleSummaryType = Literal["mean", "min", "max", "change"]
 
 
 class NameTakenError(Exception):
@@ -28,6 +31,16 @@ class NewMeasure(TypedDict):
 
 class Measure(NewMeasure):
     id: int
+
+
+class SummaryChoice(TypedDict):
+    """Résumés choisis pour une mesure.
+
+    La moyenne pondérée se déduit du poids : elle ne peut pas être choisie sans lui.
+    """
+
+    summary_types: set[SimpleSummaryType]
+    weight_id: int | None
 
 
 class DailyEntry(TypedDict):
@@ -67,6 +80,16 @@ class ImportRejection(TypedDict):
     column: str
     content: str
     reason: str
+
+
+class WeightRow(TypedDict):
+    id: int
+    weight_id: int | None
+
+
+class SummaryRow(TypedDict):
+    measure_id: int
+    summary_type: SimpleSummaryType
 
 
 class DailyValueRow(TypedDict):
@@ -124,6 +147,27 @@ def list_tracked_measures(connection: sqlite3.Connection) -> list[Measure]:
         FROM measure WHERE is_tracked = 1 ORDER BY position, id
     """
     return cast(list[Measure], read_rows(connection, query))
+
+
+def list_summary_choices(connection: sqlite3.Connection) -> dict[int, SummaryChoice]:
+    """Rend les choix de chaque mesure de type nombre, même si elle n'en a aucun."""
+    weight_query = "SELECT id, weight_id FROM measure WHERE value_type = 'number'"
+    summary_query = """
+        SELECT measure_id, summary_type
+        FROM measure_summary WHERE summary_type <> 'weighted_mean'
+    """
+    weights = cast(list[WeightRow], read_rows(connection, weight_query))
+    summaries = cast(list[SummaryRow], read_rows(connection, summary_query))
+    summary_types: defaultdict[int, set[SimpleSummaryType]] = defaultdict(set)
+    for row in summaries:
+        summary_types[row["measure_id"]].add(row["summary_type"])
+    return {
+        row["id"]: {
+            "summary_types": summary_types[row["id"]],
+            "weight_id": row["weight_id"],
+        }
+        for row in weights
+    }
 
 
 def read_daily_entry(connection: sqlite3.Connection, day: date) -> DailyEntry:
@@ -285,6 +329,39 @@ def update_daily_entry(
                 AND NOT EXISTS (SELECT 1 FROM daily_value WHERE day = daily_entry.day)
             """,
             (day_text,),
+        )
+
+
+def update_summary_choices(
+    connection: sqlite3.Connection, choices: Mapping[int, SummaryChoice]
+) -> None:
+    """Remplace les choix des mesures données, sans toucher à ceux des autres.
+
+    La base accepterait une moyenne pondérée sans poids : les deux s'écrivent donc
+    toujours ensemble.
+    """
+    simple_summaries = [
+        (measure_id, summary_type)
+        for measure_id, choice in choices.items()
+        for summary_type in choice["summary_types"]
+    ]
+    weighted_means = [
+        (measure_id, "weighted_mean")
+        for measure_id, choice in choices.items()
+        if choice["weight_id"] is not None
+    ]
+    with connection:
+        _ = connection.executemany(
+            "DELETE FROM measure_summary WHERE measure_id = ?",
+            [(measure_id,) for measure_id in choices],
+        )
+        _ = connection.executemany(
+            "UPDATE measure SET weight_id = ? WHERE id = ?",
+            [(choice["weight_id"], id) for id, choice in choices.items()],
+        )
+        _ = connection.executemany(
+            "INSERT INTO measure_summary (measure_id, summary_type) VALUES (?, ?)",
+            simple_summaries + weighted_means,
         )
 
 

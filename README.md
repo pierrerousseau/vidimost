@@ -2,7 +2,7 @@
 
 Vidimost conserve des données relevées chaque jour (sommeil, météo, sport…), calcule leurs résumés par semaine, par mois et par année, et montre leur évolution. Il s'utilise dans le navigateur. Le programme et les données restent sur votre machine.
 
-Le projet débute : pour l'instant, Vidimost permet de créer ses groupes et ses mesures, d'importer l'historique d'un tableur, puis de saisir et de corriger ses journées, mais pas encore d'en voir les résumés. La suite est décrite dans les [specs](docs/specs/README.md).
+Le projet débute : pour l'instant, Vidimost permet de créer ses groupes et ses mesures, d'importer l'historique d'un tableur, de saisir et de corriger ses journées, et de choisir les résumés de chaque mesure, mais pas encore de les voir. La suite est décrite dans les [specs](docs/specs/README.md).
 
 ## Installer
 
@@ -23,6 +23,14 @@ Ouvrez ensuite <http://127.0.0.1:8000> dans votre navigateur, puis la page « Me
 La page « Journée » s'ouvre sur aujourd'hui et mène aux jours passés. `Entrée` passe au champ suivant et `Ctrl+Entrée` enregistre. Un champ vide compte comme une absence de valeur, et non comme zéro.
 
 La page n'est accessible que depuis cette machine.
+
+## Choisir les résumés
+
+La page « Choix des résumés », accessible depuis « Mesures », présente toutes les mesures de type nombre. Cochez pour chacune la moyenne, le minimum, le maximum ou la progression, puis enregistrez tout le tableau. Un bouton par colonne coche toutes les mesures d'un coup.
+
+La progression est le gain ou la perte sur une période. La moyenne pondérée tient compte d'une autre mesure, comme un score moyen selon le nombre d'essais : choisissez cette mesure dans « Moyenne pondérée par ».
+
+Une nouvelle mesure n'a aucun résumé, même si elle vient d'un import.
 
 ## Importer un tableur
 

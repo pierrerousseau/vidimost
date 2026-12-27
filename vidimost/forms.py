@@ -5,7 +5,14 @@ from collections.abc import Collection, Mapping, Sequence
 from datetime import date
 from typing import TypedDict
 
-from vidimost.repository import DailyEntryUpdate, Measure, NewMeasure
+from vidimost.display import SUMMARY_TYPE_LABELS
+from vidimost.repository import (
+    DailyEntryUpdate,
+    Measure,
+    NewMeasure,
+    SimpleSummaryType,
+    SummaryChoice,
+)
 
 # Limites du modèle de données.
 NAME_MAX_LENGTH = 50
@@ -35,6 +42,14 @@ class DayInput(TypedDict):
     # Par identifiant de mesure, seulement pour les champs reçus.
     values: dict[int, str]
     comment: str
+
+
+class SummaryInput(TypedDict):
+    """Ce qui est choisi pour une mesure, à réafficher tel quel après un refus."""
+
+    summary_types: set[SimpleSummaryType]
+    # Identifiant de la mesure qui sert de poids, ou texte vide pour « aucune ».
+    weight_id: str
 
 
 # Formulaire de mesure avant toute saisie.
@@ -182,4 +197,79 @@ def parse_day_input(
             for id, text in texts.items()
         },
         "comment": comment or None,
+    }
+
+
+def make_summary_input(choice: SummaryChoice) -> SummaryInput:
+    """Permet à la page d'afficher de la même façon un choix enregistré ou refusé."""
+    weight_id = choice["weight_id"]
+    return {
+        "summary_types": choice["summary_types"],
+        "weight_id": "" if weight_id is None else str(weight_id),
+    }
+
+
+def read_summary_inputs(
+    fields: Mapping[str, str], measures: Sequence[Measure]
+) -> dict[int, SummaryInput]:
+    """Ne rend que les mesures présentes dans le formulaire.
+
+    Une case décochée n'est pas envoyée, alors que la liste des poids l'est toujours :
+    c'est elle qui distingue une mesure sans résumé d'une mesure absente de la page.
+    """
+    return {
+        id: {
+            "summary_types": {
+                summary_type
+                for summary_type in SUMMARY_TYPE_LABELS
+                if f"{summary_type}-{id}" in fields
+            },
+            "weight_id": fields[f"weight-{id}"],
+        }
+        for id in (measure["id"] for measure in measures)
+        if f"weight-{id}" in fields
+    }
+
+
+def check_weight(
+    label: str, id: int, weight_id: str, measures: Sequence[Measure]
+) -> str | None:
+    """Rend le message à afficher si le poids est refusé."""
+    if not weight_id:
+        return None
+    value_types = {str(measure["id"]): measure["value_type"] for measure in measures}
+    if weight_id not in value_types:
+        return f"« {label} » : la mesure choisie comme poids n'existe pas."
+    if weight_id == str(id):
+        return f"« {label} » ne peut pas être son propre poids."
+    if value_types[weight_id] != "number":
+        return f"« {label} » : la mesure choisie comme poids est de type texte."
+    return None
+
+
+def check_summary_inputs(
+    inputs: Mapping[int, SummaryInput],
+    measures: Sequence[Measure],
+    measure_labels: Mapping[int, str],
+) -> dict[int, str]:
+    """Rend le message à afficher pour chaque mesure refusée."""
+    errors = {
+        id: check_weight(measure_labels[id], id, summary_input["weight_id"], measures)
+        for id, summary_input in inputs.items()
+    }
+    return {id: error for id, error in errors.items() if error is not None}
+
+
+def parse_summary_inputs(
+    inputs: Mapping[int, SummaryInput],
+) -> dict[int, SummaryChoice]:
+    """Suppose des choix acceptés par `check_summary_inputs`."""
+    return {
+        id: {
+            "summary_types": summary_input["summary_types"],
+            "weight_id": int(summary_input["weight_id"])
+            if summary_input["weight_id"]
+            else None,
+        }
+        for id, summary_input in inputs.items()
     }

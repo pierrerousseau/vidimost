@@ -12,9 +12,11 @@ from tests.ods import Value, make_ods
 from vidimost.database import connect
 from vidimost.repository import (
     DailyEntry,
+    SummaryChoice,
     create_group,
     list_days,
     list_groups,
+    list_summary_choices,
     read_daily_entry,
 )
 from vidimost.web import create_app
@@ -95,7 +97,11 @@ def test_measures_shows_groups_and_settings_in_order(
 
 
 @pytest.mark.parametrize(
-    "page", ["/", "/measures", "/import", "/days/2026-03-14", "/days/2026-02-30"]
+    "page",
+    [
+        *("/", "/measures", "/summary-choices", "/import"),
+        *("/days/2026-03-14", "/days/2026-02-30"),
+    ],
 )
 def test_pages_reference_no_other_server(client: FlaskClient, page: str) -> None:
     assert EXTERNAL_URL.search(client.get(page).text) is None
@@ -557,3 +563,207 @@ def test_import_refuses_other_sites(client: FlaskClient, database_path: Path) ->
     assert submit_file(client, file, "https://example.com").status_code == 403
     with closing(connect(database_path)) as connection:
         assert list_days(connection) == set()
+
+
+@pytest.fixture
+def summary_client(day_client: FlaskClient, database_path: Path) -> FlaskClient:
+    with closing(connect(database_path)) as connection:
+        _ = connection.executescript(
+            """
+            INSERT INTO measure (id, group_id, name, position, value_type, decimals)
+            VALUES (10, 2, 'pluie', 2, 'number', 0);
+            INSERT INTO measure_summary (measure_id, summary_type)
+            VALUES (1, 'mean'), (1, 'max'), (1, 'weighted_mean'), (9, 'change');
+            UPDATE measure SET weight_id = 9 WHERE id = 1;
+            """
+        )
+    return day_client
+
+
+def read_checkboxes(html: str) -> list[tuple[str, bool]]:
+    """Rend le libellé de chaque case, et si elle est cochée."""
+    boxes: list[tuple[str, str]] = re.findall(
+        r'<input type="checkbox" [^>]*aria-label="(.*?)"( checked)?>', html
+    )
+    return [(label, bool(checked)) for label, checked in boxes]
+
+
+def read_options(html: str) -> list[str]:
+    """Rend les choix d'une liste, avec une étoile devant celui qui est retenu."""
+    options: list[tuple[str, str]] = re.findall(
+        r"<option [^>]*?( selected)?>(.*?)</option>", html
+    )
+    return [f"*{name}" if selected else name for selected, name in options]
+
+
+def read_weights(html: str) -> dict[str, list[str]]:
+    lists: list[tuple[str, str]] = re.findall(
+        r'<select [^>]*aria-label="(.*?)">(.*?)</select>', html, re.DOTALL
+    )
+    return {label: read_options(options) for label, options in lists}
+
+
+def test_measures_leads_to_summary_choices(client: FlaskClient) -> None:
+    link = '<a href="/summary-choices">Choix des résumés</a>'
+    assert link in client.get("/measures").text
+
+
+def test_summary_choices_shows_number_measures_in_order(
+    summary_client: FlaskClient,
+) -> None:
+    response = summary_client.get("/summary-choices")
+    assert response.status_code == 200
+    # « jeux » n'a aucune mesure, et « ciel » est un texte. « pluie », dans le groupe
+    # « météo », n'est plus suivie.
+    assert re.findall(r'<th scope="row.*?>(.*?)</th>', response.text) == [
+        *("sport", "&lt;b&gt;pas&lt;/b&gt;", "pluie"),
+        *("météo", "température", "pluie"),
+    ]
+
+
+def test_summary_choices_shows_saved_summaries(summary_client: FlaskClient) -> None:
+    boxes = read_checkboxes(summary_client.get("/summary-choices").text)
+    assert boxes[8:12] == [
+        ("météo – température : moyenne", True),
+        ("météo – température : minimum", False),
+        ("météo – température : maximum", True),
+        ("météo – température : progression", False),
+    ]
+    assert [label for label, is_checked in boxes if is_checked] == [
+        "météo – température : moyenne",
+        "météo – température : maximum",
+        "météo – pluie : progression",
+    ]
+
+
+def test_weights_name_their_group_and_leave_out_the_measure_itself(
+    summary_client: FlaskClient,
+) -> None:
+    pas, rain = "sport – &lt;b&gt;pas&lt;/b&gt;", "sport – pluie"
+    temperature, old_rain = "météo – température", "météo – pluie"
+    suffix = " : moyenne pondérée par"
+    assert read_weights(summary_client.get("/summary-choices").text) == {
+        pas + suffix: ["aucune", rain, temperature, old_rain],
+        rain + suffix: ["aucune", pas, temperature, old_rain],
+        temperature + suffix: ["aucune", pas, rain, "*" + old_rain],
+        old_rain + suffix: ["aucune", pas, rain, temperature],
+    }
+
+
+def test_summary_choices_invites_to_create_a_number_measure(
+    client: FlaskClient, database_path: Path
+) -> None:
+    with closing(connect(database_path)) as connection:
+        create_group(connection, "météo")
+    fields = {"group_id": "1", "name": "ciel", "value_type": "text"}
+    assert submit(client, "/measures", **fields).status_code == 303
+    html = client.get("/summary-choices").text
+    assert "Aucune mesure de type nombre n'existe." in html
+    assert '<a href="/measures">Créez-en une</a>' in html
+    assert "<table>" not in html
+
+
+SUMMARIES_SAVED = "Choix enregistrés."
+
+
+def read_choices(database_path: Path) -> dict[int, SummaryChoice]:
+    with closing(connect(database_path)) as connection:
+        return list_summary_choices(connection)
+
+
+def test_submit_summary_choices_saves_the_whole_table(
+    summary_client: FlaskClient, database_path: Path
+) -> None:
+    assert SUMMARIES_SAVED not in summary_client.get("/summary-choices").text
+    fields = {
+        # « température » perd ses résumés et son poids, « pas » en reçoit.
+        **{"mean-3": "on", "change-3": "on", "weight-3": "10"},
+        **{"weight-1": "", "weight-9": "", "max-10": "on", "weight-10": "3"},
+    }
+    response = submit(summary_client, "/summary-choices", **fields)
+    assert (response.status_code, response.location) == (
+        303,
+        "/summary-choices?saved=1",
+    )
+    expected: dict[int, SummaryChoice] = {
+        1: {"summary_types": set(), "weight_id": None},
+        3: {"summary_types": {"mean", "change"}, "weight_id": 10},
+        9: {"summary_types": set(), "weight_id": None},
+        10: {"summary_types": {"max"}, "weight_id": 3},
+    }
+    assert read_choices(database_path) == expected
+    html = summary_client.get("/summary-choices?saved=1").text
+    assert SUMMARIES_SAVED in html
+    assert [label for label, is_checked in read_checkboxes(html) if is_checked] == [
+        "sport – &lt;b&gt;pas&lt;/b&gt; : moyenne",
+        "sport – &lt;b&gt;pas&lt;/b&gt; : progression",
+        "sport – pluie : maximum",
+    ]
+
+
+def test_submit_summary_choices_explains_refusal_and_keeps_input(
+    summary_client: FlaskClient, database_path: Path
+) -> None:
+    before = read_choices(database_path)
+    # « ciel », la mesure 2, est un texte. « pluie », la mesure 9, n'est pas envoyée.
+    fields = {
+        **{"min-1": "on", "weight-1": "2"},
+        **{"weight-3": "1", "max-10": "on", "weight-10": ""},
+    }
+    response = submit(summary_client, "/summary-choices", **fields)
+    assert response.status_code == 422
+    assert "Rien n'a été enregistré" in response.text
+    assert SUMMARIES_SAVED not in response.text
+    message = (
+        "« météo – température » : la mesure choisie comme poids est de type texte."
+    )
+    assert f'<p id="weight-1-error" role="alert">{message}</p>' in response.text
+    assert response.text.count('aria-invalid="true"') == 1
+    boxes = read_checkboxes(response.text)
+    assert [label for label, is_checked in boxes if is_checked] == [
+        "sport – pluie : maximum",
+        "météo – température : minimum",
+        "météo – pluie : progression",
+    ]
+    assert '<option value="1" selected>météo – température</option>' in response.text
+    assert read_choices(database_path) == before
+
+
+def test_submit_summary_choices_leaves_a_new_measure_alone(
+    summary_client: FlaskClient, database_path: Path
+) -> None:
+    before = read_choices(database_path)
+    fields = {"weight-1": "", "weight-3": "", "weight-10": ""}
+    assert submit(summary_client, "/summary-choices", **fields).status_code == 303
+    assert read_choices(database_path)[9] == before[9]
+
+
+def test_submit_summary_choices_refuses_other_sites(
+    summary_client: FlaskClient, database_path: Path
+) -> None:
+    before = read_choices(database_path)
+    response = summary_client.post(
+        "/summary-choices",
+        data={"weight-1": ""},
+        headers={"Origin": "https://example.com"},
+    )
+    assert response.status_code == 403
+    assert read_choices(database_path) == before
+
+
+def test_only_refused_summary_choices_are_marked_unsaved(
+    summary_client: FlaskClient,
+) -> None:
+    assert "data-unsaved" not in summary_client.get("/summary-choices").text
+    response = submit(summary_client, "/summary-choices", **{"weight-1": "1"})
+    assert "data-unsaved" in response.text
+
+
+def test_each_column_has_its_button(summary_client: FlaskClient) -> None:
+    html = summary_client.get("/summary-choices").text
+    buttons: list[str] = re.findall(
+        r'<button type="button" [^>]*data-summary-type="(.*?)"', html
+    )
+    assert buttons == ["mean", "min", "max", "change"]
+    assert '<script src="/static/summary_choices.js"></script>' in html
+    assert summary_client.get("/static/summary_choices.js").status_code == 200
