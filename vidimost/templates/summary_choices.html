@@ -66,6 +66,6 @@
       </form>
       <script src="{{ url_for('static', filename='summary_choices.js') }}"></script>
       {% else %}
-      <p>Aucune mesure de type nombre n'existe. <a href="{{ url_for('show_measures') }}">Créez-en une</a> pour pouvoir choisir ses résumés.</p>
+      <p class="info">Aucune mesure de type nombre n'existe. <a href="{{ url_for('show_measures') }}">Créez-en une</a> pour pouvoir choisir ses résumés.</p>
       {% endif %}
 {% endblock %}

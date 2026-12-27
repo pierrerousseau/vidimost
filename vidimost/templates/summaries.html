@@ -9,10 +9,10 @@
         {% endfor %}
       </nav>
       {% if not headings %}
-      <p>Aucun résumé n'est choisi. <a href="{{ url_for('show_summary_choices') }}">Choisissez-en</a> pour les voir ici.</p>
+      <p class="info">Aucun résumé n'est choisi. <a href="{{ url_for('show_summary_choices') }}">Choisissez-en</a> pour les voir ici.</p>
       {% endif %}
       {% if not rows %}
-      <p>Aucune journée n'est enregistrée. <a href="{{ url_for('choose_day') }}">Saisissez-en une</a> ou <a href="{{ url_for('show_import') }}">importez un tableur</a>.</p>
+      <p class="info">Aucune journée n'est enregistrée. <a href="{{ url_for('choose_day') }}">Saisissez-en une</a> ou <a href="{{ url_for('show_import') }}">importez un tableur</a>.</p>
       {% endif %}
       {% if headings and rows %}
       <table class="summary-table">
@@ -43,7 +43,7 @@
         <tbody>
           {% for row in rows %}
           <tr>
-            <th scope="row" class="period">{{ row.name }}{% if row.is_incomplete %} <small>(incomplète)</small>{% endif %}{% if row.days %} <small class="days">{{ row.days }}</small>{% endif %}</th>
+            <th scope="row" class="period">{{ row.name }}{% if row.is_incomplete %} <small class="warning">(incomplète)</small>{% endif %}{% if row.days %} <small class="days">{{ row.days }}</small>{% endif %}</th>
             {% for cell in row.cells %}
             <td>{{ cell }}</td>
             {% endfor %}

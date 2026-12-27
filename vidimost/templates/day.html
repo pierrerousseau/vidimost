@@ -48,6 +48,6 @@
       </form>
       <script src="{{ url_for('static', filename='day.js') }}"></script>
       {% else %}
-      <p>Aucune mesure n'est suivie. <a href="{{ url_for('show_measures') }}">Créez-en une</a> pour pouvoir saisir une journée.</p>
+      <p class="info">Aucune mesure n'est suivie. <a href="{{ url_for('show_measures') }}">Créez-en une</a> pour pouvoir saisir une journée.</p>
       {% endif %}
 {% endblock %}

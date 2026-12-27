@@ -1,3 +1,228 @@
+/* Couleurs de docs/palette.png, nommées selon leur rôle. */
+:root {
+  --page: #f7f7f6;
+  --heading: #edeceb;
+  --line: #e5e4e2;
+  /* Trop pâle pour du texte, et pour une bordure ailleurs que sur --page. */
+  --field-border: #898988;
+  --ink: #2e2e2d;
+  /* Fonds des messages, toujours sous un texte --ink. */
+  --error: #f3d9d6;
+  --success: #d9e8d8;
+  --warning: #f6e3cc;
+  --info: #d8e4ee;
+}
+
+body {
+  margin: 0;
+  background: var(--page);
+  color: var(--ink);
+  font-family: system-ui, sans-serif;
+  line-height: 1.5;
+}
+main {
+  box-sizing: border-box;
+  max-width: 76rem;
+  margin: 0 auto;
+  padding: 1.5rem 2rem 4rem;
+}
+h1,
+h2 {
+  margin: 2rem 0 0.75rem;
+  font-weight: 600;
+  line-height: 1.25;
+}
+h1 {
+  margin-top: 1rem;
+  font-size: 1.75rem;
+}
+h2 {
+  font-size: 1.25rem;
+}
+
+a {
+  color: inherit;
+  text-underline-offset: 0.2em;
+}
+a:hover {
+  background: var(--line);
+}
+[aria-current="page"] {
+  font-weight: 600;
+  text-decoration: none;
+}
+:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}
+
+nav,
+nav form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 1rem;
+}
+
+fieldset {
+  /* Sans cela, un nom de groupe long élargirait la page. */
+  min-width: 0;
+  margin: 1.5rem 0;
+  padding: 0.5rem 1rem 1rem;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+}
+legend {
+  padding: 0 0.5rem;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+p > label:not(:has(input)) {
+  display: block;
+}
+fieldset > label {
+  margin-right: 1rem;
+}
+input,
+select,
+textarea,
+button,
+::file-selector-button {
+  box-sizing: border-box;
+  font: inherit;
+  color: inherit;
+}
+input:not([type="checkbox"], [type="radio"], [type="file"]),
+select,
+textarea {
+  max-width: 100%;
+  padding: 0.35rem 0.5rem;
+  border: 1px solid var(--field-border);
+  border-radius: 4px;
+  background: var(--page);
+}
+p > input:not([type="file"]),
+select {
+  width: 20rem;
+}
+td select {
+  width: 14rem;
+}
+textarea {
+  width: 40rem;
+}
+[type="checkbox"],
+[type="radio"] {
+  accent-color: var(--ink);
+}
+
+/* La couleur du message ne suffit pas à trouver le champ refusé. */
+:is(input, select)[aria-invalid="true"] {
+  padding: 0.35rem 0.5rem;
+  border: 3px solid var(--ink);
+}
+
+[role="alert"],
+[role="status"],
+.success,
+.warning,
+.info {
+  width: fit-content;
+  padding: 0.35rem 0.75rem;
+  border-radius: 4px;
+}
+[role="alert"] {
+  background: var(--error);
+}
+[role="status"],
+.success {
+  background: var(--success);
+}
+.warning {
+  background: var(--warning);
+}
+.info {
+  background: var(--info);
+}
+/* Dans une ligne de texte, l'étiquette ne doit pas déborder sur la suivante. */
+small.warning {
+  padding: 0 0.4rem;
+}
+
+/* Page « Journée » : autant de colonnes que la fenêtre le permet. Chaque mesure occupe
+   trois lignes de la grille (nom, champ, message), pour que les champs voisins restent
+   alignés quand un nom passe à la ligne ou qu'une valeur est refusée. */
+#day-form fieldset {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(14rem, 100%), 1fr));
+  column-gap: 1.5rem;
+  padding-bottom: 0;
+}
+#day-form .field {
+  display: grid;
+  grid-row: span 3;
+  grid-template-rows: subgrid;
+  margin-bottom: 1rem;
+  overflow-wrap: anywhere;
+}
+#day-form .field > p:first-child {
+  display: contents;
+}
+#day-form .field label {
+  align-self: end;
+}
+#day-form .field input {
+  align-self: start;
+  width: 100%;
+}
+#day-form .field [role="alert"] {
+  align-self: start;
+  margin: 0.35rem 0 0;
+}
+
+button,
+::file-selector-button {
+  padding: 0.35rem 1rem;
+  border: 1px solid var(--ink);
+  border-radius: 4px;
+  background: var(--ink);
+  color: var(--page);
+  cursor: pointer;
+}
+button[type="button"],
+nav button,
+::file-selector-button {
+  background: var(--heading);
+  color: var(--ink);
+}
+button:hover,
+::file-selector-button:hover {
+  background: var(--line);
+  color: var(--ink);
+}
+
+table {
+  margin: 1rem 0;
+  border-collapse: collapse;
+}
+th,
+td {
+  padding: 0.35rem 0.75rem;
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+}
+thead,
+[scope="rowgroup"] {
+  background: var(--heading);
+}
+th {
+  font-weight: 600;
+}
+tbody [scope="row"] {
+  font-weight: normal;
+  overflow-wrap: anywhere;
+}
+
 /* L'unité et les décimales ne concernent que les nombres. */
 form:has([name="value_type"][value="text"]:checked) .number-only {
   display: none;
@@ -6,6 +231,9 @@ form:has([name="value_type"][value="text"]:checked) .number-only {
 /* Tableau des résumés : les titres et les périodes restent visibles quand la page
    défile. La première colonne a une largeur fixe, car le nom d'un groupe, bien plus
    étroit que ses colonnes, s'arrête juste à côté d'elle. */
+main:has(.summary-table) {
+  max-width: none;
+}
 .summary-table {
   --period-width: 16rem;
   border-collapse: separate;
@@ -14,16 +242,22 @@ form:has([name="value_type"][value="text"]:checked) .number-only {
 }
 .summary-table :is(th, td) {
   padding: 0.2rem 0.5rem;
-  background: Canvas;
+  background: var(--page);
   text-align: right;
+}
+.summary-table tbody tr:hover :is(th, td) {
+  background: var(--line);
 }
 .summary-table thead {
   position: sticky;
   top: 0;
   z-index: 2;
 }
-.summary-table thead tr:last-child th {
-  border-bottom: 1px solid;
+.summary-table thead th {
+  background: var(--heading);
+}
+.summary-table thead :is(tr:last-child th, .period) {
+  border-bottom-color: var(--field-border);
 }
 .summary-table .period {
   position: sticky;
@@ -32,11 +266,8 @@ form:has([name="value_type"][value="text"]:checked) .number-only {
   box-sizing: border-box;
   min-width: var(--period-width);
   max-width: var(--period-width);
-  border-right: 1px solid;
+  border-right: 1px solid var(--field-border);
   text-align: left;
-}
-.summary-table thead .period {
-  border-bottom: 1px solid;
 }
 .summary-table .spanning {
   border-left: 1px solid;

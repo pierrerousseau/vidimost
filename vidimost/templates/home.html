@@ -4,12 +4,13 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Vidimost</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
   </head>
   <body>
     <main>
       <h1>Vidimost</h1>
       {% if not measures %}
-      <p>Aucune mesure n'est encore suivie.</p>
+      <p class="info">Aucune mesure n'est encore suivie.</p>
       {% endif %}
       <p><a href="{{ url_for('choose_day') }}">Journée</a></p>
       <p><a href="{{ url_for('show_summaries', period_type='week') }}">Résumés</a></p>

@@ -107,6 +107,17 @@ def test_pages_reference_no_other_server(client: FlaskClient, page: str) -> None
     assert EXTERNAL_URL.search(client.get(page).text) is None
 
 
+def test_empty_pages_show_an_information(client: FlaskClient) -> None:
+    for page in ["/", "/days/2026-03-15", "/summary-choices", "/measures"]:
+        assert client.get(page).text.count('<p class="info">Aucun') == 1
+    # Ni résumé choisi, ni journée enregistrée.
+    assert client.get("/summaries/week").text.count('<p class="info">Aucun') == 2
+
+
+def test_empty_group_shows_an_information(filled_client: FlaskClient) -> None:
+    assert '<p class="info">Aucune' in filled_client.get("/measures").text
+
+
 def test_submit_group_adds_it_last_and_redirects(filled_client: FlaskClient) -> None:
     response = submit(filled_client, "/measure-groups", name="  sommeil ")
     assert (response.status_code, response.location) == (303, "/measures")
@@ -403,6 +414,16 @@ def test_submit_day_leaves_untracked_measures_alone(
     assert read_entry(database_path, day) == {"values": {9: 4.0}, "comment": None}
 
 
+def test_day_keeps_each_error_with_its_field(day_client: FlaskClient) -> None:
+    html = submit(day_client, "/days/2026-03-14", **{"measure-1": "12;5"}).text
+    # Séparés, un champ et son message occuperaient deux cases de la grille.
+    refused = next(
+        field for field in html.split('<div class="field">') if "aria-invalid" in field
+    )
+    assert 'id="measure-1"' in refused
+    assert 'id="measure-1-error" role="alert"' in refused.partition("</div>")[0]
+
+
 @pytest.mark.parametrize("day", ["2026-03-16", "2026-02-30"])
 def test_submit_day_refuses_future_and_impossible_dates(
     day_client: FlaskClient, database_path: Path, day: str
@@ -508,7 +529,9 @@ def test_import_lists_what_is_left_out(client: FlaskClient) -> None:
         [date(2026, 3, 16), 3],
     )
     html = submit_file(client, file).text
+    assert '<h2 class="success">Import terminé</h2>' in html
     assert "Non repris : 2" in html
+    assert '<p class="warning">Cette liste n\'est pas conservée' in html
     assert read_table_cells(html)[10:] == [
         "2026-03-14",
         "sport / vélo",
@@ -828,6 +851,13 @@ def test_summaries_have_one_column_per_chosen_summary(
         *("moyenne", "maximum", "moyenne pondérée"),
         "progression",
     ]
+
+
+def test_summaries_highlight_only_the_incomplete_period(
+    results_client: FlaskClient,
+) -> None:
+    html = results_client.get("/summaries/week").text
+    assert html.count('<small class="warning">(incomplète)</small>') == 1
 
 
 def test_summaries_show_weeks_latest_first(results_client: FlaskClient) -> None:

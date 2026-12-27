@@ -5,9 +5,11 @@
 {%- if error %}<p id="{{ id }}-error" role="alert">{{ error }}</p>{% endif %}
 {%- endmacro %}
 {% macro text_field(id, name, label, value, error) %}
-<p>
-          <label for="{{ id }}">{{ label }}</label>
-          <input id="{{ id }}" name="{{ name }}" value="{{ value }}"{{ error_attributes(id, error) }}>
-        </p>
-        {{ error_message(id, error) }}
+<div class="field">
+          <p>
+            <label for="{{ id }}">{{ label }}</label>
+            <input id="{{ id }}" name="{{ name }}" value="{{ value }}"{{ error_attributes(id, error) }}>
+          </p>
+          {{ error_message(id, error) }}
+        </div>
 {%- endmacro %}

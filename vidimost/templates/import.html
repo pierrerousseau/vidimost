@@ -6,7 +6,7 @@
       <h1>Importer</h1>
       {% if report %}
       <section>
-        <h2>Import terminé</h2>
+        <h2 class="success">Import terminé</h2>
         <table>
           <thead>
             <tr>
@@ -25,7 +25,7 @@
         </table>
         {% if report.rejections %}
         <h2>Non repris : {{ report.rejections | length }}</h2>
-        <p>Cette liste n'est pas conservée : notez ce que vous voulez corriger avant de quitter la page.</p>
+        <p class="warning">Cette liste n'est pas conservée : notez ce que vous voulez corriger avant de quitter la page.</p>
         <table>
           <thead>
             <tr>
