@@ -29,7 +29,9 @@ Mnémonique en minuscules avec tirets, précisé par l'objet décrit : `nom-adh�
     |---|---|---|
     | nombre-inscrits | nombre d'inscrits à une activité | nombre d'inscriptions de l'activité |
 
-Types : entier, décimal, texte, booléen, date, date-heure. Garder ces termes et non ceux d'un SGBD, qui relèvent du MPD. Préciser dans « Divers » l'unité, l'unicité, le caractère facultatif, les valeurs permises et les données personnelles. Au-delà d'une vingtaine de lignes, découper le tableau par thème.
+Types : entier, décimal, texte, booléen, date, date-heure. Garder ces termes et non ceux d'un SGBD, qui relèvent du MPD. Préciser dans « Divers » l'unité, l'unicité, le caractère facultatif, les valeurs permises et les données personnelles.
+
+Un dictionnaire se consulte à plat : un seul tableau par catégorie, trié par ordre alphabétique des mnémoniques. La seule séparation est celle entre données élémentaires et données calculées ou composées. Regrouper par thème ou par objet anticiperait les entités du MCD.
 
 ## Contrôles
 
