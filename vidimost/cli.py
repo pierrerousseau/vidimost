@@ -14,11 +14,12 @@ PORT = 8000
 def main() -> int:
     try:
         listener = open_listener(PORT)
-        prepare_database(choose_path(os.environ))
+        database_path = choose_path(os.environ)
+        prepare_database(database_path)
     except StartupError as error:
         print(f"Vidimost ne peut pas démarrer : {error}", file=sys.stderr)
         return 1
     print(f"Vidimost est ouvert à l'adresse http://{HOST}:{PORT}", flush=True)
     print("Ctrl+C pour l'arrêter.", flush=True)
-    serve(create_app(), listener)
+    serve(create_app(database_path), listener)
     return 0

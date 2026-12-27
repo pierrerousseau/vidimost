@@ -1,0 +1,93 @@
+{% macro error_attributes(id, error) %}
+{%- if error %} aria-invalid="true" aria-describedby="{{ id }}-error" autofocus{% endif %}
+{%- endmacro %}
+{% macro error_message(id, error) %}
+{%- if error %}<p id="{{ id }}-error" role="alert">{{ error }}</p>{% endif %}
+{%- endmacro %}
+{% macro text_field(id, name, label, value, error) %}
+<p>
+          <label for="{{ id }}">{{ label }}</label>
+          <input id="{{ id }}" name="{{ name }}" value="{{ value }}"{{ error_attributes(id, error) }}>
+        </p>
+        {{ error_message(id, error) }}
+{%- endmacro %}
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Mesures - Vidimost</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+  </head>
+  <body>
+    <main>
+      <p><a href="{{ url_for('show_home') }}">Accueil</a></p>
+      <h1>Mesures</h1>
+      <form method="post" action="{{ url_for('submit_group') }}">
+        <h2>Ajouter un groupe</h2>
+        {{ text_field("group-name", "name", "Nom du groupe", group_name, group_error) }}
+        <button>Ajouter le groupe</button>
+      </form>
+      {% if groups %}
+      <form method="post" action="{{ url_for('submit_measure') }}">
+        <h2>Ajouter une mesure</h2>
+        <p>
+          <label for="measure-group">Groupe</label>
+          <select id="measure-group" name="group_id"{{ error_attributes("measure-group", measure_errors.group_id) }}>
+            {% for group in groups %}
+            <option value="{{ group.id }}"{% if group.id | string == measure_input.group_id %} selected{% endif %}>{{ group.name }}</option>
+            {% endfor %}
+          </select>
+        </p>
+        {{ error_message("measure-group", measure_errors.group_id) }}
+        {{ text_field("measure-name", "name", "Nom de la mesure", measure_input.name, measure_errors.name) }}
+        <fieldset>
+          <legend>Type</legend>
+          {% for value_type, label in value_type_labels.items() %}
+          <label><input type="radio" name="value_type" value="{{ value_type }}"{% if value_type == measure_input.value_type %} checked{% endif %}> {{ label }}</label>
+          {% endfor %}
+        </fieldset>
+        {{ error_message("measure-type", measure_errors.value_type) }}
+        <div class="number-only">
+        {{ text_field("measure-unit", "unit", "Unité (facultative)", measure_input.unit, measure_errors.unit) }}
+        {{ text_field("measure-decimals", "decimals", "Nombre de décimales", measure_input.decimals, measure_errors.decimals) }}
+        </div>
+        <button>Ajouter la mesure</button>
+      </form>
+      {% endif %}
+      {% for group in groups %}
+      <section>
+        <h2>{{ group.name }}</h2>
+        {% for measure in measures if measure.group_id == group.id %}
+        {% if loop.first %}
+        <table>
+          <thead>
+            <tr>
+              <th scope="col">Nom</th>
+              <th scope="col">Type</th>
+              <th scope="col">Unité</th>
+              <th scope="col">Décimales</th>
+            </tr>
+          </thead>
+          <tbody>
+        {% endif %}
+            <tr>
+              <td>{{ measure.name }}</td>
+              <td>{{ value_type_labels[measure.value_type] }}</td>
+              <td>{{ measure.unit if measure.unit is not none }}</td>
+              <td>{{ measure.decimals if measure.decimals is not none }}</td>
+            </tr>
+        {% if loop.last %}
+          </tbody>
+        </table>
+        {% endif %}
+        {% else %}
+        <p>Aucune mesure dans ce groupe.</p>
+        {% endfor %}
+      </section>
+      {% else %}
+      <p>Aucun groupe pour l'instant. Créez-en un pour pouvoir y ajouter des mesures.</p>
+      {% endfor %}
+    </main>
+  </body>
+</html>

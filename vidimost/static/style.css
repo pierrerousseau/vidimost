@@ -1,0 +1,4 @@
+/* L'unité et les décimales ne concernent que les nombres. */
+form:has([name="value_type"][value="text"]:checked) .number-only {
+  display: none;
+}

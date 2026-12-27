@@ -6,7 +6,12 @@ from pathlib import Path
 import pytest
 
 from vidimost import database
-from vidimost.database import choose_path, create_database, prepare_database
+from vidimost.database import (
+    choose_path,
+    connect,
+    create_database,
+    prepare_database,
+)
 from vidimost.errors import StartupError
 
 SCHEMA_PATH = Path(__file__).resolve().parent.parent / "docs/datamodel/schema.sql"
@@ -65,16 +70,54 @@ def test_create_database_marks_file_and_keeps_it_private(tmp_path: Path) -> None
         assert read_rows(connection, "PRAGMA user_version") == [(1,)]
 
 
-def test_create_database_leaves_nothing_after_failed_migration(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    migrations = tmp_path / "migrations"
-    migrations.mkdir()
-    _ = (migrations / "0001_broken.sql").write_text("CREATE TABLE a (b); ERREUR;")
-    monkeypatch.setattr(database, "MIGRATIONS_FOLDER", migrations)
+@pytest.fixture
+def broken_migrations(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    folder = tmp_path / "migrations"
+    folder.mkdir()
+    _ = (folder / "0001_broken.sql").write_text("CREATE TABLE a (b); ERREUR;")
+    monkeypatch.setattr(database, "MIGRATIONS_FOLDER", folder)
+
+
+@pytest.mark.usefixtures("broken_migrations")
+def test_create_database_leaves_nothing_after_failed_migration(tmp_path: Path) -> None:
     path = tmp_path / "essai.db"
     with pytest.raises(sqlite3.OperationalError):
         create_database(path)
+    assert not path.exists()
+
+
+@pytest.mark.usefixtures("broken_migrations")
+def test_prepare_database_refuses_file_left_by_interrupted_creation(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def keep_file(_path: Path) -> None:
+        """Un programme tué net n'a pas le temps d'effacer le fichier."""
+
+    monkeypatch.setattr(Path, "unlink", keep_file)
+    path = tmp_path / "essai.db"
+    with pytest.raises(sqlite3.OperationalError):
+        create_database(path)
+    with pytest.raises(StartupError, match="n'est pas une base de Vidimost"):
+        prepare_database(path)
+
+
+def test_connect_rejects_measure_of_unknown_group(tmp_path: Path) -> None:
+    path = tmp_path / "essai.db"
+    create_database(path)
+    with (
+        closing(connect(path)) as connection,
+        pytest.raises(sqlite3.IntegrityError, match="FOREIGN KEY"),
+    ):
+        _ = connection.execute(
+            "INSERT INTO measure (group_id, name, position, value_type)"
+            + " VALUES (1, 'ville', 1, 'text')"
+        )
+
+
+def test_connect_does_not_create_missing_file(tmp_path: Path) -> None:
+    path = tmp_path / "disparu.db"
+    with pytest.raises(sqlite3.OperationalError):
+        _ = connect(path)
     assert not path.exists()
 
 

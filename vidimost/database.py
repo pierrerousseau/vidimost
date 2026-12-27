@@ -30,16 +30,27 @@ def choose_path(environ: Mapping[str, str]) -> Path:
     return DEFAULT_PATH if path is None else Path(path).absolute()
 
 
+def connect(path: Path) -> sqlite3.Connection:
+    # Sans « mode=rw », SQLite remplacerait un fichier disparu par une base vide.
+    connection = sqlite3.connect(f"{path.as_uri()}?mode=rw", uri=True)
+    # Non contrôlées par défaut (ADR-0004).
+    _ = connection.execute("PRAGMA foreign_keys = ON")
+    # Donne accès aux colonnes par leur nom.
+    connection.row_factory = sqlite3.Row
+    return connection
+
+
 def parse_version(migration: Path) -> int:
     return int(migration.name.split("_")[0])
 
 
 def apply_migrations(connection: sqlite3.Connection) -> None:
     for path in sorted(MIGRATIONS_FOLDER.glob("*.sql")):
-        # Le numéro change dans la même transaction que les tables : une erreur
-        # ne laisse ni table à moitié modifiée, ni numéro faux.
+        # La marque et le numéro changent dans la même transaction que les tables :
+        # une interruption ne laisse ni base incomplète mais acceptée, ni numéro faux.
         _ = connection.executescript(
             f"BEGIN;\n{path.read_text('utf-8')}\n"
+            + f"PRAGMA application_id = {APPLICATION_ID};\n"
             + f"PRAGMA user_version = {parse_version(path)};\nCOMMIT;"
         )
 
@@ -48,8 +59,7 @@ def create_database(path: Path) -> None:
     # SQLite créerait un fichier lisible par les autres utilisateurs de la machine.
     os.close(os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, mode=0o600))
     try:
-        with closing(sqlite3.connect(path)) as connection:
-            _ = connection.execute(f"PRAGMA application_id = {APPLICATION_ID}")
+        with closing(connect(path)) as connection:
             apply_migrations(connection)
     except BaseException:
         # Une base inachevée serait prise pour la vraie au démarrage suivant.

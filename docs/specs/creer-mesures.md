@@ -1,6 +1,6 @@
 # Spec : Créer ses groupes et ses mesures
 
-- **Statut :** Validée
+- **Statut :** Implémentée
 - **Issue :** à créer
 - **Mis à jour le :** 2026-12-27
 - **Références :** `EX-01` ([PRD](../prd/produit.md)), [ADR-0001](../adr/0001-proposer-une-interface-web-locale.md), [ADR-0003](../adr/0003-servir-l-interface-avec-flask.md), [ADR-0004](../adr/0004-stocker-les-donnees-dans-sqlite.md), [ADR-0005](../adr/0005-ecrire-l-interface-en-html-avec-peu-de-javascript.md), [ADR-0006](../adr/0006-acceder-aux-donnees-en-sql-direct.md), [dictionnaire de données](../datamodel/dd.md)
@@ -44,17 +44,17 @@ Autres cas :
 
 ## Critères d'acceptation
 
-- [ ] **CA-1 :** Quand je crée le groupe « météo », puis la mesure « température » de type nombre, avec l'unité « °C » et 1 décimale, alors la page « Mesures » les affiche avec ces réglages.
-- [ ] **CA-2 :** Quand je crée une mesure de type texte, alors elle est enregistrée sans unité ni décimales.
-- [ ] **CA-3 :** Quand j'ajoute un groupe ou une mesure, alors il apparaît en dernier, et recharger la page ne l'ajoute pas une seconde fois.
-- [ ] **CA-4 :** Quand j'arrête puis relance Vidimost, alors les groupes et les mesures créés sont toujours là, dans le même ordre.
-- [ ] **CA-5 :** Quand une valeur est refusée pour l'une des raisons ci-dessus, alors rien n'est enregistré, le message nomme le champ et la cause, et ma saisie est conservée.
-- [ ] **CA-6 :** Quand je crée la mesure « score » dans deux groupes différents, alors les deux sont acceptées.
-- [ ] **CA-7 :** Quand aucun groupe n'existe, alors la page invite à en créer un et ne permet pas d'ajouter une mesure.
-- [ ] **CA-8 :** Quand une demande d'ajout vient d'un autre site, alors elle est refusée et rien n'est enregistré.
-- [ ] **CA-9 :** Quand un nom contient du HTML, comme `<b>pas</b>`, alors il s'affiche tel quel, sans être interprété.
-- [ ] **CA-10 :** Quand une mesure existe, alors l'accueil n'indique plus qu'aucune mesure n'est suivie, et son lien mène à la page « Mesures ».
+- [x] **CA-1 :** Quand je crée le groupe « météo », puis la mesure « température » de type nombre, avec l'unité « °C » et 1 décimale, alors la page « Mesures » les affiche avec ces réglages.
+- [x] **CA-2 :** Quand je crée une mesure de type texte, alors elle est enregistrée sans unité ni décimales.
+- [x] **CA-3 :** Quand j'ajoute un groupe ou une mesure, alors il apparaît en dernier, et recharger la page ne l'ajoute pas une seconde fois.
+- [x] **CA-4 :** Quand j'arrête puis relance Vidimost, alors les groupes et les mesures créés sont toujours là, dans le même ordre.
+- [x] **CA-5 :** Quand une valeur est refusée pour l'une des raisons ci-dessus, alors rien n'est enregistré, le message nomme le champ et la cause, et ma saisie est conservée.
+- [x] **CA-6 :** Quand je crée la mesure « score » dans deux groupes différents, alors les deux sont acceptées.
+- [x] **CA-7 :** Quand aucun groupe n'existe, alors la page invite à en créer un et ne permet pas d'ajouter une mesure.
+- [x] **CA-8 :** Quand une demande d'ajout vient d'un autre site, alors elle est refusée et rien n'est enregistré.
+- [x] **CA-9 :** Quand un nom contient du HTML, comme `<b>pas</b>`, alors il s'affiche tel quel, sans être interprété.
+- [x] **CA-10 :** Quand une mesure existe, alors l'accueil n'indique plus qu'aucune mesure n'est suivie, et son lien mène à la page « Mesures ».
 
 ## Repères techniques
 
-Les tables `measure_group` et `measure` existent déjà. Les clés étrangères sont à activer à chaque connexion (ADR-0004, [remarque mise de côté](../differe.md)). Les valeurs sont contrôlées côté serveur (ADR-0005).
+Les tables `measure_group` et `measure` existent déjà. Les clés étrangères sont à activer à chaque connexion (ADR-0004). Les valeurs sont contrôlées côté serveur (ADR-0005).
