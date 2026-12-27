@@ -18,9 +18,9 @@ uv sync
 uv run vidimost
 ```
 
-Ouvrez ensuite <http://127.0.0.1:8000> dans votre navigateur, puis la page « Mesures » pour créer un groupe, comme « météo », et ses mesures, comme « température ». `Ctrl+C` arrête le programme.
+Ouvrez ensuite <http://127.0.0.1:8000> dans votre navigateur. Un menu mène à toutes les pages : commencez par « Mesures » pour créer un groupe, comme « météo », et ses mesures, comme « température ». `Ctrl+C` arrête le programme.
 
-La page « Journée » s'ouvre sur aujourd'hui et mène aux jours passés. `Entrée` passe au champ suivant et `Ctrl+Entrée` enregistre. Un champ vide compte comme une absence de valeur, et non comme zéro.
+Vidimost s'ouvre sur la page « Journée », à aujourd'hui, avec le curseur dans la première mesure. Des liens mènent aux jours passés. `Entrée` passe au champ suivant et `Ctrl+Entrée` enregistre. Un champ vide compte comme une absence de valeur, et non comme zéro.
 
 La page n'est accessible que depuis cette machine.
 

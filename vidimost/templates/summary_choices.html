@@ -1,8 +1,8 @@
 {% extends "base.html" %}
+{% set menu_entry = "measures" %}
 {% from "fields.html" import error_attributes, error_message %}
 {% block title %}Choix des résumés{% endblock %}
 {% block content %}
-      <p><a href="{{ url_for('show_measures') }}">Mesures</a></p>
       <h1>Choix des résumés</h1>
       {% if is_saved %}
       <p role="status">Choix enregistrés.</p>

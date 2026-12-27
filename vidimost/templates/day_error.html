@@ -1,7 +1,7 @@
 {% extends "base.html" %}
+{% set menu_entry = "day" %}
 {% block title %}Journée{% endblock %}
 {% block content %}
-      <p><a href="{{ url_for('show_home') }}">Accueil</a></p>
       <h1>Journée</h1>
       <p role="alert">{{ error }}</p>
       <p><a href="{{ url_for('choose_day') }}">Aller à aujourd'hui</a></p>

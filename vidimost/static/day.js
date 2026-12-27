@@ -1,17 +1,20 @@
-// Clavier et confirmation de sortie de la page « Journée ».
+// Curseur, clavier et confirmation de sortie de la page « Journée ».
 
 const form = document.getElementById("day-form");
 const fields = [...form.querySelectorAll("input, textarea")];
 let isSubmitting = false;
 
-function focusNextField(field) {
-  const next = fields[fields.indexOf(field) + 1];
-  next.focus();
+function focusField(field) {
+  field.focus();
   // Comme avec Tab : taper remplace l'ancienne valeur. Le commentaire, lui, se
   // complète plus souvent qu'il ne se remplace.
-  if (next.matches("input")) {
-    next.select();
+  if (field.matches("input")) {
+    field.select();
   }
+}
+
+function focusNextField(field) {
+  focusField(fields[fields.indexOf(field) + 1]);
 }
 
 function hasUnsavedChanges() {
@@ -50,3 +53,8 @@ window.addEventListener("beforeunload", (event) => {
     event.preventDefault();
   }
 });
+
+// Après un refus, le navigateur place déjà le curseur dans le champ à corriger.
+if (!("unsaved" in form.dataset)) {
+  focusField(fields[0]);
+}

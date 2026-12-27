@@ -1,8 +1,8 @@
 {% extends "base.html" %}
+{% set menu_entry = "measures" %}
 {% from "fields.html" import error_attributes, error_message, text_field %}
 {% block title %}Mesures{% endblock %}
 {% block content %}
-      <p><a href="{{ url_for('show_home') }}">Accueil</a></p>
       <h1>Mesures</h1>
       <p><a href="{{ url_for('show_summary_choices') }}">Choix des résumés</a></p>
       <form method="post" action="{{ url_for('submit_group') }}">

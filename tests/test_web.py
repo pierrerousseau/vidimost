@@ -23,7 +23,13 @@ from vidimost.web import create_app
 
 # Adresse complète ou relative au protocole, qui ferait sortir le navigateur.
 EXTERNAL_URL = re.compile(r"(?:https?:)?//\w")
-NOTHING_TRACKED = "Aucune mesure n'est encore suivie."
+# Adresse et libellé de chaque entrée du menu, dans l'ordre.
+MENU = [
+    ("/days", "Journée"),
+    ("/summaries/week", "Résumés"),
+    ("/measures", "Mesures"),
+    ("/import", "Importer"),
+]
 # Date du jour pendant les tests.
 TODAY = date(2026, 3, 15)
 
@@ -62,21 +68,6 @@ def submit(client: FlaskClient, url: str, **fields: str) -> TestResponse:
     return client.post(url, data=fields, headers=headers)
 
 
-def test_home_names_product_and_says_nothing_is_tracked(client: FlaskClient) -> None:
-    response = client.get("/")
-    assert response.status_code == 200
-    assert "<h1>Vidimost</h1>" in response.text
-    assert NOTHING_TRACKED in response.text
-
-
-def test_home_is_silent_once_a_measure_exists(filled_client: FlaskClient) -> None:
-    assert NOTHING_TRACKED not in filled_client.get("/").text
-
-
-def test_home_links_to_measures(client: FlaskClient) -> None:
-    assert '<a href="/measures">Mesures</a>' in client.get("/").text
-
-
 def test_measures_says_there_is_no_group(client: FlaskClient) -> None:
     response = client.get("/measures")
     assert response.status_code == 200
@@ -99,16 +90,67 @@ def test_measures_shows_groups_and_settings_in_order(
 @pytest.mark.parametrize(
     "page",
     [
-        *("/", "/measures", "/summary-choices", "/summaries/week", "/import"),
+        *("/measures", "/summary-choices", "/summaries/week", "/import"),
         *("/days/2026-03-14", "/days/2026-02-30"),
     ],
 )
 def test_pages_reference_no_other_server(client: FlaskClient, page: str) -> None:
-    assert EXTERNAL_URL.search(client.get(page).text) is None
+    html = client.get(page).text
+    assert EXTERNAL_URL.search(html) is None
+    assert '<link rel="stylesheet" href="/static/style.css">' in html
+
+
+def read_menu(html: str) -> tuple[list[tuple[str, str]], list[str]]:
+    """Rend les entrées du menu, puis les libellés de celles qui sont actives."""
+    menu = html.partition('<nav class="menu" aria-label="Menu">')[2]
+    links: list[tuple[str, str, str]] = re.findall(
+        r'<a href="(.*?)"( aria-current="true")?>(.*?)</a>',
+        menu.partition("</nav>")[0],
+    )
+    return (
+        [(url, label) for url, _, label in links],
+        [label for _, current, label in links if current],
+    )
+
+
+@pytest.mark.parametrize(
+    ("page", "active"),
+    [
+        ("/days/2026-03-15", "Journée"),
+        ("/days/2026-03-14", "Journée"),
+        # Date impossible : la page d'erreur a aussi le menu.
+        ("/days/2026-02-30", "Journée"),
+        ("/summaries/week", "Résumés"),
+        ("/summaries/month", "Résumés"),
+        ("/summaries/year", "Résumés"),
+        ("/measures", "Mesures"),
+        ("/summary-choices", "Mesures"),
+        ("/import", "Importer"),
+    ],
+)
+def test_pages_have_the_menu_and_highlight_their_entry(
+    client: FlaskClient, page: str, active: str
+) -> None:
+    html = client.get(page).text
+    assert read_menu(html) == (MENU, [active])
+    assert "Accueil" not in html
+
+
+def test_refused_forms_keep_the_menu(filled_client: FlaskClient) -> None:
+    refusals: list[tuple[str, str, dict[str, str]]] = [
+        ("/days/2026-03-14", "Journée", {"measure-1": "12;5"}),
+        ("/measure-groups", "Mesures", {"name": ""}),
+        ("/summary-choices", "Mesures", {"weight-1": "2"}),
+        ("/import", "Importer", {}),
+    ]
+    for url, active, fields in refusals:
+        response = submit(filled_client, url, **fields)
+        assert response.status_code == 422
+        assert read_menu(response.text) == (MENU, [active])
 
 
 def test_empty_pages_show_an_information(client: FlaskClient) -> None:
-    for page in ["/", "/days/2026-03-15", "/summary-choices", "/measures"]:
+    for page in ["/days/2026-03-15", "/summary-choices", "/measures"]:
         assert client.get(page).text.count('<p class="info">Aucun') == 1
     # Ni résumé choisi, ni journée enregistrée.
     assert client.get("/summaries/week").text.count('<p class="info">Aucun') == 2
@@ -228,7 +270,7 @@ def test_every_kind_of_change_is_checked(client: FlaskClient, method: str) -> No
 
 def test_reading_from_a_link_on_another_site_is_allowed(client: FlaskClient) -> None:
     headers = {"Origin": "https://example.com"}
-    assert client.get("/", headers=headers).status_code == 200
+    assert client.get("/measures", headers=headers).status_code == 200
 
 
 @pytest.mark.parametrize(
@@ -241,10 +283,10 @@ def test_reading_from_a_link_on_another_site_is_allowed(client: FlaskClient) -> 
         ("localhost.example.com", 400),
     ],
 )
-def test_home_is_served_only_to_trusted_hosts(
+def test_pages_are_served_only_to_trusted_hosts(
     client: FlaskClient, host: str, status: int
 ) -> None:
-    assert client.get("/", headers={"Host": host}).status_code == status
+    assert client.get("/measures", headers={"Host": host}).status_code == status
 
 
 @pytest.fixture
@@ -275,10 +317,29 @@ def read_fields(html: str) -> list[tuple[str, str]]:
     return fields
 
 
-def test_home_leads_to_today(client: FlaskClient) -> None:
-    assert '<a href="/days">Journée</a>' in client.get("/").text
-    response = client.get("/days")
-    assert (response.status_code, response.location) == (303, "/days/2026-03-15")
+def test_root_and_menu_lead_to_today(client: FlaskClient) -> None:
+    for page in ["/", "/days"]:
+        response = client.get(page)
+        assert (response.status_code, response.location) == (303, "/days/2026-03-15")
+
+
+def test_root_shows_today_with_or_without_measures(
+    client: FlaskClient, database_path: Path
+) -> None:
+    page = client.get("/", follow_redirects=True).text
+    assert "<h1>dimanche 15 mars 2026</h1>" in page
+    assert "Aucune mesure n'est suivie." in page
+    with closing(connect(database_path)) as connection:
+        _ = connection.executescript(
+            """
+            INSERT INTO measure_group (id, name, position) VALUES (1, 'sport', 1);
+            INSERT INTO measure (group_id, name, position, value_type, decimals)
+            VALUES (1, 'vélo', 1, 'number', 1);
+            """
+        )
+    page = client.get("/", follow_redirects=True).text
+    assert "<h1>dimanche 15 mars 2026</h1>" in page
+    assert read_fields(page) == [("vélo", "")]
 
 
 def test_date_field_leads_to_its_day(client: FlaskClient) -> None:
@@ -424,6 +485,16 @@ def test_day_keeps_each_error_with_its_field(day_client: FlaskClient) -> None:
     assert 'id="measure-1-error" role="alert"' in refused.partition("</div>")[0]
 
 
+def test_only_a_refused_day_places_the_cursor_itself(day_client: FlaskClient) -> None:
+    # Sinon, `day.js` le place dans la première mesure.
+    page = day_client.get("/days/2026-03-14").text
+    assert "autofocus" not in page
+    assert "data-unsaved" not in page
+    page = submit(day_client, "/days/2026-03-14", **{"measure-1": "12;5"}).text
+    assert re.findall(r'<input id="(.*?)"[^>]* autofocus>', page) == ["measure-1"]
+    assert "data-unsaved" in page
+
+
 @pytest.mark.parametrize("day", ["2026-03-16", "2026-02-30"])
 def test_submit_day_refuses_future_and_impossible_dates(
     day_client: FlaskClient, database_path: Path, day: str
@@ -486,8 +557,7 @@ def read_table_cells(html: str) -> list[str]:
     return cells
 
 
-def test_home_leads_to_import(client: FlaskClient) -> None:
-    assert '<a href="/import">Importer</a>' in client.get("/").text
+def test_import_says_what_the_file_must_have(client: FlaskClient) -> None:
     html = client.get("/import").text
     assert "« jours », « semaines », « mois »" in html
     assert 'enctype="multipart/form-data"' in html
@@ -822,12 +892,8 @@ def read_rows(html: str) -> list[list[str]]:
     return [[re.sub(r"</?small.*?>", "", cell) for cell in row] for row in cells]
 
 
-def test_home_leads_to_weeks(client: FlaskClient) -> None:
-    assert '<a href="/summaries/week">Résumés</a>' in client.get("/").text
-
-
 def test_summaries_lead_to_each_period_type(client: FlaskClient) -> None:
-    html = client.get("/summaries/month").text
+    html = client.get("/summaries/month").text.partition("<main>")[2]
     assert re.findall(r'<a href="/summaries/(.*?)">(.*?)</a>', html) == [
         ("week", "Semaines"),
         ('month" aria-current="page', "Mois"),

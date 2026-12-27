@@ -89,12 +89,6 @@ def refuse_other_sites() -> None:
         abort(403, "Cette demande ne vient pas de Vidimost.")
 
 
-def show_home(database_path: Path) -> str:
-    with closing(connect(database_path)) as connection:
-        measures = list_measures(connection)
-    return render_template("home.html", measures=measures)
-
-
 def render_measures(
     connection: sqlite3.Connection,
     group_name: str = "",
@@ -343,7 +337,7 @@ def create_app(
     app = Flask(__name__)
     app.config["TRUSTED_HOSTS"] = TRUSTED_HOSTS
     _ = app.before_request(refuse_other_sites)
-    app.add_url_rule("/", "show_home", partial(show_home, database_path))
+    app.add_url_rule("/", "open_today", partial(choose_day, read_today))
     app.add_url_rule(
         "/measures", "show_measures", partial(show_measures, database_path)
     )

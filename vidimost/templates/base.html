@@ -7,6 +7,16 @@
     <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
   </head>
   <body>
+    <nav class="menu" aria-label="Menu">
+      {% for entry, url, label in [
+        ("day", url_for("choose_day"), "Journée"),
+        ("summaries", url_for("show_summaries", period_type="week"), "Résumés"),
+        ("measures", url_for("show_measures"), "Mesures"),
+        ("import", url_for("show_import"), "Importer"),
+      ] %}
+      <a href="{{ url }}"{% if entry == menu_entry %} aria-current="true"{% endif %}>{{ label }}</a>
+      {% endfor %}
+    </nav>
     <main>
       {% block content %}{% endblock %}
     </main>

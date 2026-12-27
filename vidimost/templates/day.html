@@ -1,8 +1,8 @@
 {% extends "base.html" %}
+{% set menu_entry = "day" %}
 {% from "fields.html" import text_field %}
 {% block title %}{{ day_label }}{% endblock %}
 {% block content %}
-      <p><a href="{{ url_for('show_home') }}">Accueil</a></p>
       <h1>{{ day_label }}</h1>
       <nav aria-label="Autres journées">
         {% if previous_day %}
