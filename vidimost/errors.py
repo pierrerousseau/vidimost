@@ -1,0 +1,5 @@
+"""Erreurs que Vidimost explique à l'utilisateur."""
+
+
+class StartupError(Exception):
+    """Empêche le démarrage ; son message est affiché tel quel, en français."""
