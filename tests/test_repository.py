@@ -457,6 +457,9 @@ def read_weighted_mean(
         ([(10, 0), (20, 3)], 20),
         ([(10, 0), (20, 0)], None),
         ([(10, None)], None),
+        # En binaire, la somme de ces poids vaut 2,8e-17, et non zéro.
+        ([(10, 0.1), (20, 0.2), (30, -0.3)], None),
+        ([(100.1, 1), (-100, 1)], 0.05),
     ],
 )
 def test_weighted_mean_uses_days_with_both_values(
@@ -486,3 +489,31 @@ def test_change_starts_from_the_last_known_value(
     for period_type, start_day in start_days.items():
         results = list_period_results(history_connection, period_type)
         assert results[start_day, 1]["change"] == 1226
+
+
+def test_change_is_not_blurred_by_binary_rounding(
+    history_connection: sqlite3.Connection,
+) -> None:
+    # 68.04 - 75.89 donne -7.849999999999994, qui s'arrondit à -7,8 et non à -7,9.
+    for day, value in [(2, 75.89), (9, 68.04)]:
+        update_daily_entry(
+            history_connection,
+            date(2026, 3, day),
+            {"values": {1: value}, "comment": None},
+        )
+    results = list_period_results(history_connection, "week")
+    assert results[date(2026, 3, 9), 1]["change"] == -7.85
+
+
+def test_mean_close_to_zero_is_not_blurred_by_binary_rounding(
+    history_connection: sqlite3.Connection,
+) -> None:
+    # En binaire, cette moyenne vaut 0.04999999999999716, qui s'arrondit à 0,0.
+    for day, value in [(9, 100.1), (10, -100.0)]:
+        update_daily_entry(
+            history_connection,
+            date(2026, 3, day),
+            {"values": {1: value}, "comment": None},
+        )
+    results = list_period_results(history_connection, "week")
+    assert results[date(2026, 3, 9), 1]["mean"] == 0.05

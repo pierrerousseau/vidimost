@@ -1,9 +1,11 @@
 """Requêtes sur les données de Vidimost, réunies ici (ADR-0006)."""
 
+import json
 import sqlite3
 from collections import defaultdict
 from collections.abc import Iterable, Mapping, Sequence
 from datetime import date
+from decimal import Decimal
 from typing import Literal, TypedDict, cast
 
 type ValueType = Literal["number", "text"]
@@ -210,6 +212,48 @@ def list_periods(connection: sqlite3.Connection, period_type: PeriodType) -> lis
     return [date.fromisoformat(row["start_day"]) for row in rows]
 
 
+def parse_decimals(json_values: str) -> list[Decimal | None]:
+    """Lit les nombres tels que saisis, et non leur valeur binaire approchée."""
+    return cast(
+        list[Decimal | None],
+        json.loads(json_values, parse_float=Decimal, parse_int=Decimal),
+    )
+
+
+def compute_decimal_mean(json_values: str, json_weights: str) -> float | None:
+    """Reçoit des listes JSON, car SQLite ne passe pas de liste à une fonction."""
+    pairs = [
+        (value, weight)
+        for value, weight in zip(
+            parse_decimals(json_values), parse_decimals(json_weights), strict=True
+        )
+        if value is not None and weight is not None
+    ]
+    total_weight = sum(weight for _, weight in pairs)
+    if not total_weight:
+        return None
+    return float(sum(value * weight for value, weight in pairs) / total_weight)
+
+
+def subtract_decimals(value: float, previous: float | None) -> float | None:
+    if previous is None:
+        return None
+    return float(Decimal(repr(value)) - Decimal(repr(previous)))
+
+
+def register_decimal_functions(connection: sqlite3.Connection) -> None:
+    """Remplace les calculs binaires de SQLite, faux quand des nombres se compensent.
+
+    0,1 + 0,2 - 0,3 y donne 2,8e-17, et 68,04 - 75,89 donne -7,849999999999994.
+    """
+    connection.create_function(
+        "decimal_mean", 2, compute_decimal_mean, deterministic=True
+    )
+    connection.create_function(
+        "subtract_decimals", 2, subtract_decimals, deterministic=True
+    )
+
+
 def list_period_results(
     connection: sqlite3.Connection, period_type: PeriodType
 ) -> dict[tuple[date, int], PeriodResults]:
@@ -236,11 +280,15 @@ def list_period_results(
             SELECT
                 start_day,
                 measure_id,
-                avg(value) AS mean,
+                decimal_mean(
+                    json_group_array(value), json_group_array(1)
+                ) AS mean,
                 min(value) AS min,
                 max(value) AS max,
-                -- Un jour sans poids donne NULL, que les deux sommes ignorent.
-                sum(value * weight) / nullif(sum(weight), 0) AS weighted_mean,
+                -- Un jour sans poids donne NULL, que la moyenne ignore.
+                decimal_mean(
+                    json_group_array(value), json_group_array(weight)
+                ) AS weighted_mean,
                 max(day) AS last_day
             FROM weighted_value GROUP BY start_day, measure_id
         )
@@ -248,13 +296,17 @@ def list_period_results(
             result.*,
             -- La ligne précédente est celle de la dernière période qui a une valeur,
             -- même lointaine.
-            latest.number_value - lag(latest.number_value) OVER (
-                PARTITION BY result.measure_id ORDER BY result.start_day
+            subtract_decimals(
+                latest.number_value,
+                lag(latest.number_value) OVER (
+                    PARTITION BY result.measure_id ORDER BY result.start_day
+                )
             ) AS change
         FROM result
         JOIN daily_value AS latest
             ON latest.measure_id = result.measure_id AND latest.day = result.last_day
     """
+    register_decimal_functions(connection)
     modifiers = PERIOD_START_MODIFIERS[period_type]
     rows = cast(list[PeriodResultsRow], read_rows(connection, query, modifiers))
     return {
