@@ -1,6 +1,6 @@
 # Spec : Lancer Vidimost et l'ouvrir dans le navigateur
 
-- **Statut :** Implémentée
+- **Statut :** Contrôlée
 - **Issue :** à créer
 - **Mis à jour le :** 2026-12-27
 - **Références :** [PRD](../prd/produit.md) (contraintes), [ADR-0001](../adr/0001-proposer-une-interface-web-locale.md), [ADR-0002](../adr/0002-developper-en-python.md), [ADR-0003](../adr/0003-servir-l-interface-avec-flask.md), [ADR-0004](../adr/0004-stocker-les-donnees-dans-sqlite.md), [ADR-0005](../adr/0005-ecrire-l-interface-en-html-avec-peu-de-javascript.md), [ADR-0006](../adr/0006-acceder-aux-donnees-en-sql-direct.md), [ADR-0007](../adr/0007-garder-les-donnees-dans-data.md)

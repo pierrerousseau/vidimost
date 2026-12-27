@@ -2,7 +2,7 @@
 
 | Spec | User story | Exigences | Dépend de | Statut | Issue |
 |---|---|---|---|---|---|
-| [Lancer Vidimost et l'ouvrir dans le navigateur](socle.md) | En tant que personne qui suit ses données, je veux lancer Vidimost avec une seule commande, afin de l'ouvrir chaque jour sans effort et de garder mes données sur ma machine. | | | Implémentée | à créer |
+| [Lancer Vidimost et l'ouvrir dans le navigateur](socle.md) | En tant que personne qui suit ses données, je veux lancer Vidimost avec une seule commande, afin de l'ouvrir chaque jour sans effort et de garder mes données sur ma machine. | | | Contrôlée | à créer |
 | [Créer ses groupes et ses mesures](creer-mesures.md) | En tant que personne qui suit ses données, je veux créer moi-même mes groupes et mes mesures, afin de suivre ce qui m'intéresse sans modifier le code. | `EX-01` | [Lancer Vidimost et l'ouvrir dans le navigateur](socle.md) | Contrôlée | à créer |
 | Modifier et ordonner ses mesures | En tant que personne qui suit ses données, je veux modifier, ordonner ou cesser de suivre mes mesures, afin d'adapter l'outil à mes besoins sans perdre les valeurs déjà saisies. | `EX-01` | [Créer ses groupes et ses mesures](creer-mesures.md) | À rédiger | à créer |
 | Supprimer une mesure ou un groupe | En tant que personne qui suit ses données, je veux supprimer une mesure ou un groupe vide, afin de retirer ce que je ne veux pas garder sans effacer de valeurs par mégarde. | `EX-01` | [Créer ses groupes et ses mesures](creer-mesures.md) | À rédiger | à créer |
