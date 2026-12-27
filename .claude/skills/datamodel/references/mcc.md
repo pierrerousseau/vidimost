@@ -4,7 +4,7 @@ But : décrire qui transmet quoi à qui. C'est de ces messages que sortiront les
 
 ## Construction
 
-1. **Acteurs** : lister les émetteurs et récepteurs d'information, internes ou externes au système. Un acteur est un rôle, pas une personne. Un service tiers ou un traitement automatique peut en être un.
+1. **Acteurs** : lister les émetteurs et récepteurs d'information, internes ou externes au système. Un acteur est un rôle, pas une personne : si une seule personne utilise le système, distinguer les rôles qu'elle tient (régler, alimenter, consulter…). Le système modélisé n'est pas un acteur, car c'est lui qui transporte les messages. Un fichier ou un outil non plus : retenir le rôle qui s'en sert. Un organisme tiers qui envoie ou reçoit de l'information est un acteur externe.
 2. **Flux** : partir du système vu comme une boîte noire et de ses échanges avec l'extérieur, puis le découper par domaine d'activité jusqu'à n'avoir plus que des acteurs. Nommer chaque flux par un verbe et vérifier l'ensemble avec la matrice des flux.
 3. **Messages** : prendre les flux dans l'ordre chronologique, ce qui évite les oublis, et décomposer chacun en messages. Un message transmet une information complète, d'un émetteur à un récepteur.
 4. **MCC détaillé** : pour chaque message, lister les données transportées avec les mnémoniques du DD. Les données calculées sont admises ici, suivies de `(calculée)`.
