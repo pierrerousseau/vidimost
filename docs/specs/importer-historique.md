@@ -1,6 +1,6 @@
 # Spec : Importer l'historique du tableur
 
-- **Statut :** Implémentée
+- **Statut :** Contrôlée
 - **Issue :** à créer
 - **Mis à jour le :** 2026-12-27
 - **Références :** `EX-07` ([PRD](../prd/produit.md)), [ADR-0003](../adr/0003-servir-l-interface-avec-flask.md), [ADR-0005](../adr/0005-ecrire-l-interface-en-html-avec-peu-de-javascript.md), [ADR-0006](../adr/0006-acceder-aux-donnees-en-sql-direct.md), [dictionnaire de données](../datamodel/dd.md), [MCC](../datamodel/mcc.md)
