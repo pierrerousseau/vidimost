@@ -18,8 +18,10 @@ STATUS_PATTERNS = {
     "datamodel": r"brouillon|validé",
     "plans": r"À valider|En cours|Terminé",
     "prd": r"brouillon|validé",
-    "specs": r"Brouillon|Validée|Implémentée",
+    "specs": r"Brouillon|Validée|Implémentée|Contrôlée",
 }
+# États d'une spec dont le travail est fini, relu ou non par la skill check.
+DONE_SPEC_STATUSES = frozenset({"Implémentée", "Contrôlée"})
 # Ligne d'état, sous ses deux formes : « Statut : … · date » et « - **Statut :** … ».
 STATUS_LINE = re.compile(r"^(?:- \*\*)?Statut :(?:\*\*)? (?P<status>[^·\n]+)", re.M)
 # Étape de plan ou critère d'acceptation, coché ou non.
@@ -111,15 +113,15 @@ def list_spec_problems(
     specs: Mapping[str, Document], plans: Mapping[str, Document]
 ) -> Iterator[str]:
     for slug, spec in specs.items():
-        if spec["status"] != "Implémentée":
+        if spec["status"] not in DONE_SPEC_STATUSES:
             continue
         if spec["unchecked"]:
             yield (
-                f"{spec['path']} : Implémentée, "
+                f"{spec['path']} : {spec['status']}, "
                 f"mais {spec['unchecked']} critère(s) non coché(s)"
             )
         if slug not in plans:
-            yield f"{spec['path']} : Implémentée, mais sans plan"
+            yield f"{spec['path']} : {spec['status']}, mais sans plan"
 
 
 def list_plan_problems(
@@ -135,7 +137,7 @@ def list_plan_problems(
             yield f"{path} : À valider, mais {plan['checked']} étape(s) cochée(s)"
         if slug in specs:
             is_done = status == "Terminé"
-            if is_done != (specs[slug]["status"] == "Implémentée"):
+            if is_done != (specs[slug]["status"] in DONE_SPEC_STATUSES):
                 yield f"{path} : {status}, mais la spec est {specs[slug]['status']}"
         elif not DATED_SLUG.fullmatch(slug):
             yield f"{path} : ni spec du même nom, ni date dans le nom"

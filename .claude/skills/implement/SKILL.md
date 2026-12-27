@@ -31,7 +31,7 @@ Si aucune demande n'est précisée, cherche un plan `En cours` dans `docs/plans/
 
 Lis `CLAUDE.md`, la spec et ce qu'elle cite (exigences, ADR, specs dont elle dépend), `docs/datamodel/` si le travail touche aux données, et le code concerné. Vérifie ensuite :
 
-- **La spec est prête.** Si elle est en `Brouillon`, si une question bloquante reste ouverte ou si une spec dont elle dépend n'est pas `Implémentée`, signale-le et attends la décision du développeur : le code devrait sinon deviner ce qui manque.
+- **La spec est prête.** Si elle est en `Brouillon`, si une question bloquante reste ouverte ou si une spec dont elle dépend n'est ni `Implémentée` ni `Contrôlée`, signale-le et attends la décision du développeur : le code devrait sinon deviner ce qui manque.
 - **Un plan existe déjà.** Reprends-le à la première étape non cochée. Les modifications non indexées appartiennent sans doute à cette étape : relis-les avant de continuer.
 - **Des remarques attendent.** Lis `docs/differe.md` et signale celles qui touchent au code concerné : le développeur décide si le plan les traite.
 - **Le dépôt est propre.** Regarde `git status`. Si des modifications sans rapport sont présentes, indexées ou non, demande quoi en faire avant de coder, car elles se mêleraient à la relecture et au commit.
@@ -110,6 +110,6 @@ Après la validation de la dernière étape :
 3. Retire de `docs/differe.md` les remarques que ce travail a réglées, et ajoutes-y les limites connues qui restent.
 4. Passe le plan à `Terminé` si tout est fait, relance `uv run python tools/check_docs.py` pour contrôler les états, et montre ces dernières modifications de documents avant de les indexer.
 5. Propose un message de commit au format de `CLAUDE.md`, qui couvre tout ce qui est indexé. Rappelle les écarts avec la spec et ce qui n'a pas pu être vérifié.
-6. Propose aussi une relecture indépendante avec `/check <slug>`, avant ou après le commit.
+6. Propose aussi une relecture indépendante avec `/check <slug>`, avant ou après le commit. Si elle est conforme, elle passe la spec à `Contrôlée` sans l'indexer : ce changement reste à relire et à commiter.
 
 Ne commite que sur demande, et ne pousse jamais.

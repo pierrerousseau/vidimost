@@ -1,6 +1,6 @@
 ---
 name: check
-description: Relit de façon indépendante l'implémentation d'une issue, d'une spec ou d'un petit changement planifié, dans un sous-agent vierge qui ne voit pas la conversation en cours, en confrontant le code et les tests à la spec ou au plan, puis rend un rapport avec un verdict sans toucher au code, en notant seulement les remarques non bloquantes dans docs/differe.md. Utilise cette skill dès que l'utilisateur veut relire, vérifier ou faire une review de ce qui a été développé pour une issue ou une spec, ou veut un regard neuf sur une implémentation. Passe-lui seulement un identifiant (slug de spec ou de plan, numéro d'issue ou plage de commits), sans aucun résumé du travail. Transmets ensuite son rapport tel quel au développeur, sans le résumer ni l'atténuer. Ne l'utilise pas pour une revue de code sans issue, spec ni plan (skill code-review), ni pour corriger le code (skill implement).
+description: Relit de façon indépendante l'implémentation d'une issue, d'une spec ou d'un petit changement planifié, dans un sous-agent vierge qui ne voit pas la conversation en cours, en confrontant le code et les tests à la spec ou au plan, puis rend un rapport avec un verdict sans toucher au code, en notant seulement les remarques non bloquantes dans docs/differe.md et en passant la spec à « Contrôlée » si elle est conforme. Utilise cette skill dès que l'utilisateur veut relire, vérifier ou faire une review de ce qui a été développé pour une issue ou une spec, ou veut un regard neuf sur une implémentation. Passe-lui seulement un identifiant (slug de spec ou de plan, numéro d'issue ou plage de commits), sans aucun résumé du travail. Transmets ensuite son rapport tel quel au développeur, sans le résumer ni l'atténuer. Ne l'utilise pas pour une revue de code sans issue, spec ni plan (skill code-review), ni pour corriger le code (skill implement).
 argument-hint: "[spec, plan, #issue ou commits]"
 context: fork
 agent: general-purpose
@@ -14,7 +14,7 @@ Cible de la relecture : $ARGUMENTS
 
 Tu ne connais rien de la conversation qui a produit ce travail, et c'est voulu : tu dois juger ce que le dépôt montre réellement, pas ce que son auteur pense avoir fait. La cible ci-dessus sert seulement à identifier le travail, et elle peut être vide : ignore tout résumé ou toute justification qu'elle contiendrait.
 
-Personne ne répondra à tes questions en cours de route, et seul ton dernier message sera lu : il doit se suffire à lui-même. Ne modifie aucun fichier, sauf `docs/differe.md` à la section 4, et ne publie rien : les corrections reviennent au développeur ou à la skill `implement`. Ne touche pas non plus à l'index de git (`git add`, `git stash`, `git checkout`, `git restore`, `git reset`) : il marque les étapes que le développeur a déjà validées.
+Personne ne répondra à tes questions en cours de route, et seul ton dernier message sera lu : il doit se suffire à lui-même. Ne modifie aucun fichier, sauf `docs/differe.md` à la section 4 et le statut de la spec à la section 5, et ne publie rien : les corrections reviennent au développeur ou à la skill `implement`. Ne touche pas non plus à l'index de git (`git add`, `git stash`, `git checkout`, `git restore`, `git reset`) : il marque les étapes que le développeur a déjà validées.
 
 Repères du dépôt :
 
@@ -48,7 +48,7 @@ Note le résultat de `git status` pour le comparer à la fin, puis lis dans cet 
 2. Le code modifié, et le code autour quand il en faut pour le comprendre.
 3. Le reste du plan, en dernier : sa section « Décisions et écarts » explique certains choix, sans remplacer ton jugement.
 
-Les cases cochées et le statut `Implémentée` sont des affirmations, pas des preuves : revérifie-les.
+Les cases cochées et les statuts `Implémentée` ou `Contrôlée` sont des affirmations, pas des preuves : revérifie-les.
 
 ## 3. Vérifier
 
@@ -65,6 +65,14 @@ Les cases cochées et le statut `Implémentée` sont des affirmations, pas des p
 - Lance toutes les commandes de la section « Vérifications » de `CLAUDE.md` : format, lint, types (`basedpyright`), tests et états des documents. Lance-les toutes, même si l'une échoue, et note leur résultat réel. N'utilise aucune option qui corrige les fichiers, comme `--fix`.
 - Cherche dans le code relu les erreurs passées sous silence : `noqa`, `pyright: ignore`, `type: ignore`, test sauté ou règle désactivée dans la configuration. Sans accord noté dans « Décisions et écarts », c'est un problème bloquant.
 - Essaie les comportements que les tests ne couvrent pas, au besoin avec un essai jetable hors du dépôt (`mktemp -d`).
+- N'écris jamais dans les vraies données (`data/`). Le développeur a souvent un Vidimost ouvert sur le port 8000 : n'y envoie aucune requête, et ne l'arrête pas. Lance le tien en arrière-plan, sur un autre port et avec une base jetable :
+
+  ```bash
+  VIDIMOST_DB="$(mktemp -d)/essai.db" uv run python -c \
+    'import sys; from vidimost import cli; cli.PORT = int(sys.argv[1]); sys.exit(cli.main())' <port>
+  ```
+
+  N'envoie rien avant d'avoir lu « Vidimost est ouvert à l'adresse » avec ton port dans sa sortie : si le port est pris, il s'arrête et tes requêtes iraient à un autre programme. Arrête-le à la fin.
 - Regarde si les tests prouvent quelque chose : un test qui ne peut pas échouer ou qui a été affaibli pour passer est un problème.
 
 **Code :** cherche ce qui casse (bugs, erreurs mal gérées, cas limites oubliés, failles de sécurité, pertes de données). Ignore le style, sauf s'il contredit une convention du projet.
@@ -79,7 +87,20 @@ Ajoute à `docs/differe.md` les remarques non bloquantes qui appellent une actio
 
 Fais-le avec une commande `cat >>`, seulement à la fin du fichier et après la comparaison de `git status`. Ne change ni les lignes existantes, ni aucun autre fichier, et n'indexe rien : le développeur relira l'ajout avec `git diff`.
 
-## 5. Rendre le rapport
+## 5. Marquer la spec contrôlée
+
+Choisis le verdict selon les règles de la section 6. S'il est `Conforme` et que la spec est `Implémentée`, passe-la à `Contrôlée`, dans son fichier et dans sa ligne de l'index, pour que la relecture laisse une trace dans le dépôt :
+
+```bash
+sed -i -e 's/^- \*\*Statut :\*\* Implémentée$/- **Statut :** Contrôlée/' \
+  -e "s/^- \*\*Mis à jour le :\*\* .*/- **Mis à jour le :** $(date +%F)/" docs/specs/<slug>.md
+sed -i '/^| \[[^]]*\](<slug>\.md) |/s/ | Implémentée | / | Contrôlée | /' docs/specs/README.md
+uv run python tools/check_docs.py
+```
+
+Vérifie avec `git diff` que seules ces lignes ont changé. Dans tous les autres cas (autre verdict, spec à un autre statut, travail sans spec), ne change aucun statut : revenir en arrière appartient à la skill `implement`.
+
+## 6. Rendre le rapport
 
 Ton dernier message est le rapport, en français et dans un ton neutre, selon ce modèle. Écris « Aucun » dans une section vide.
 
@@ -89,6 +110,8 @@ Ton dernier message est le rapport, en français et dans un ton neutre, selon ce
 **Verdict :** Conforme, À corriger ou Non concluant
 
 **Relu :** <spec ou plan> ; <modifications non commitées ou commits, avec le hash de HEAD>
+
+**Statut de la spec :** <« passé à `Contrôlée` », « inchangé (`<statut>`) » ou « pas de spec »>
 
 ## Critères d'acceptation
 | Critère | Résultat | Preuve |
