@@ -1,6 +1,6 @@
 # Spec : Repérer la ligne et la colonne sous la souris
 
-- **Statut :** Implémentée
+- **Statut :** Contrôlée
 - **Issue :** à créer
 - **Mis à jour le :** 2026-12-27
 - **Références :** `EX-04` ([PRD](../prd/produit.md)), [ADR-0005](../adr/0005-ecrire-l-interface-en-html-avec-peu-de-javascript.md)
