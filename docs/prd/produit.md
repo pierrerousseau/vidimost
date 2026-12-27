@@ -36,7 +36,6 @@ Une personne seule, qui pratique le suivi de soi (*quantified self*), saisit ses
 | Pouvoir se fier aux résumés | Écarts inexpliqués avec le tableur sur une même période | 0 |
 | Suivre n'importe quelle donnée | Modifications du code pour ajouter une donnée à suivre | 0 |
 | Voir l'évolution | Données numériques dont l'évolution est consultable dans le temps | toutes |
-| Ne pas alourdir la saisie | Durée de saisie d'une journée, comparée au tableur | pas plus longue ; environ 1 minute aujourd'hui, estimation à chronométrer |
 
 ## Périmètre
 
@@ -60,7 +59,6 @@ Ces deux étapes auront leur propre PRD. Elles supposent un historique fiable, q
 
 - **Plusieurs utilisateurs** : le produit s'adresse à une personne seule.
 - **Onglets d'archives du tableur** : plus anciens et organisés autrement, ils ne sont pas repris. Seul l'onglet quotidien actuel l'est, avec les commentaires de semaine et de mois.
-- **Accélération de la saisie** : aucune piste claire à ce jour. La première version doit seulement ne pas faire moins bien que le tableur.
 
 ## Exigences
 
@@ -176,7 +174,6 @@ Critères d'acceptation :
 ## Risques
 
 - **Des résumés différents du tableur** : le tableur contient des erreurs, donc un écart ne vient pas forcément de Vidimost. À vérifier en comparant une année complète et en examinant chaque écart.
-- **Une saisie plus lente que le tableur** : une cinquantaine de valeurs par jour rend tout détour coûteux, et l'outil serait vite abandonné. À vérifier en saisissant une semaine réelle avec un premier prototype.
 - **Des corrélations trompeuses, plus tard** : avec une cinquantaine de données, plus de mille paires sont possibles, et certaines sembleront liées par hasard. Le PRD des corrélations devra en tenir compte.
 
 ## Questions ouvertes

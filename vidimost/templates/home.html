@@ -11,6 +11,7 @@
       {% if not measures %}
       <p>Aucune mesure n'est encore suivie.</p>
       {% endif %}
+      <p><a href="{{ url_for('choose_day') }}">Journée</a></p>
       <p><a href="{{ url_for('show_measures') }}">Mesures</a></p>
     </main>
   </body>

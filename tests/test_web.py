@@ -1,5 +1,6 @@
 import re
 from contextlib import closing
+from datetime import date
 from pathlib import Path
 
 import pytest
@@ -7,17 +8,19 @@ from flask.testing import FlaskClient
 from werkzeug.test import TestResponse
 
 from vidimost.database import connect
-from vidimost.repository import create_group
+from vidimost.repository import DailyEntry, create_group, read_daily_entry
 from vidimost.web import create_app
 
 # Adresse complète ou relative au protocole, qui ferait sortir le navigateur.
 EXTERNAL_URL = re.compile(r"(?:https?:)?//\w")
 NOTHING_TRACKED = "Aucune mesure n'est encore suivie."
+# Date du jour pendant les tests.
+TODAY = date(2026, 3, 15)
 
 
 @pytest.fixture
 def client(database_path: Path) -> FlaskClient:
-    return create_app(database_path).test_client()
+    return create_app(database_path, lambda: TODAY).test_client()
 
 
 @pytest.fixture
@@ -83,7 +86,9 @@ def test_measures_shows_groups_and_settings_in_order(
     assert html.count("Aucune mesure dans ce groupe.") == 1
 
 
-@pytest.mark.parametrize("page", ["/", "/measures"])
+@pytest.mark.parametrize(
+    "page", ["/", "/measures", "/days/2026-03-14", "/days/2026-02-30"]
+)
 def test_pages_reference_no_other_server(client: FlaskClient, page: str) -> None:
     assert EXTERNAL_URL.search(client.get(page).text) is None
 
@@ -215,3 +220,209 @@ def test_home_is_served_only_to_trusted_hosts(
     client: FlaskClient, host: str, status: int
 ) -> None:
     assert client.get("/", headers={"Host": host}).status_code == status
+
+
+@pytest.fixture
+def day_client(filled_client: FlaskClient, database_path: Path) -> FlaskClient:
+    with closing(connect(database_path)) as connection:
+        _ = connection.executescript(
+            """
+            INSERT INTO measure
+                (id, group_id, name, position, is_tracked, value_type, decimals)
+            VALUES (9, 1, 'pluie', 3, 0, 'number', 1);
+            INSERT INTO daily_entry VALUES ('2026-03-14', 'jour <de> marche');
+            INSERT INTO daily_value
+                (measure_id, value_type, day, number_value, text_value)
+            VALUES
+                (1, 'number', '2026-03-14', 12.55, NULL),
+                (2, 'text', '2026-03-14', NULL, 'gris "clair"'),
+                (3, 'number', '2026-03-14', 0, NULL);
+            """
+        )
+    return filled_client
+
+
+def read_fields(html: str) -> list[tuple[str, str]]:
+    """Rend le libellé et le contenu de chaque champ de mesure."""
+    fields: list[tuple[str, str]] = re.findall(
+        r'<label for="measure-\d+">(.*?)</label>\s*<input [^>]*value="(.*?)"', html
+    )
+    return fields
+
+
+def test_home_leads_to_today(client: FlaskClient) -> None:
+    assert '<a href="/days">Journée</a>' in client.get("/").text
+    response = client.get("/days")
+    assert (response.status_code, response.location) == (303, "/days/2026-03-15")
+
+
+def test_date_field_leads_to_its_day(client: FlaskClient) -> None:
+    assert client.get("/days?day=2025-01-31").location == "/days/2025-01-31"
+
+
+def test_day_shows_tracked_measures_in_order_with_values(
+    day_client: FlaskClient,
+) -> None:
+    response = day_client.get("/days/2026-03-14")
+    assert response.status_code == 200
+    assert "<h1>samedi 14 mars 2026</h1>" in response.text
+    assert read_fields(response.text) == [
+        ("&lt;b&gt;pas&lt;/b&gt;", "0"),
+        ("température (°C)", "12,55"),
+        ("ciel", "gris &#34;clair&#34;"),
+    ]
+    assert re.findall(r"<legend>(.*?)</legend>", response.text) == ["sport", "météo"]
+    assert "jour &lt;de&gt; marche</textarea>" in response.text
+
+
+def test_day_without_entry_has_empty_fields(day_client: FlaskClient) -> None:
+    fields = read_fields(day_client.get("/days/2020-01-01").text)
+    assert [value for _, value in fields] == ["", "", ""]
+
+
+@pytest.mark.parametrize(
+    ("day", "links"),
+    [
+        ("2026-03-01", ["/days/2026-02-28", "/days/2026-03-02"]),
+        ("2026-03-15", ["/days/2026-03-14"]),
+        ("0001-01-01", ["/days/0001-01-02"]),
+    ],
+)
+def test_day_links_to_its_neighbours(
+    client: FlaskClient, day: str, links: list[str]
+) -> None:
+    html = client.get(f"/days/{day}").text
+    assert re.findall(r'<a href="(/days/.*?)">Jour', html) == links
+
+
+@pytest.mark.parametrize(
+    ("day", "message"),
+    [
+        ("2026-03-16", "pas encore commencé"),
+        ("2026-02-30", "La date « 2026-02-30 » n&#39;existe pas."),
+        ("<b>", "La date « &lt;b&gt; » n&#39;existe pas."),
+    ],
+)
+def test_day_refuses_future_and_impossible_dates(
+    day_client: FlaskClient, day: str, message: str
+) -> None:
+    response = day_client.get(f"/days/{day}")
+    assert response.status_code == 404
+    assert message in response.text
+    assert read_fields(response.text) == []
+
+
+def test_day_invites_to_create_a_measure(client: FlaskClient) -> None:
+    html = client.get("/days/2026-03-15").text
+    assert "Aucune mesure n'est suivie." in html
+    assert '<a href="/measures">Créez-en une</a>' in html
+    assert "<textarea" not in html
+
+
+SAVED = "Journée enregistrée."
+
+
+def read_entry(database_path: Path, day: date) -> DailyEntry:
+    with closing(connect(database_path)) as connection:
+        return read_daily_entry(connection, day)
+
+
+def test_submit_day_saves_then_completes_it(
+    filled_client: FlaskClient, database_path: Path
+) -> None:
+    url = "/days/2026-03-14"
+    assert SAVED not in filled_client.get(url).text
+    first = {"measure-1": "12.5", "measure-2": "", "measure-3": "0"}
+    response = submit(filled_client, url, **first, comment="un\r\ndeux")
+    assert (response.status_code, response.location) == (303, f"{url}?saved=1")
+    page = filled_client.get(f"{url}?saved=1").text
+    assert SAVED in page
+    assert "un\ndeux</textarea>" in page
+    assert [value for _, value in read_fields(page)] == ["0", "12,5", ""]
+    second = {"measure-1": "12,5", "measure-2": "gris", "measure-3": "0"}
+    _ = submit(filled_client, url, **second, comment="un\r\ndeux")
+    assert read_entry(database_path, date(2026, 3, 14)) == {
+        "values": {1: 12.5, 2: "gris", 3: 0.0},
+        "comment": "un\ndeux",
+    }
+
+
+def test_submit_day_explains_refusal_and_keeps_input(
+    day_client: FlaskClient, database_path: Path
+) -> None:
+    day = date(2026, 3, 14)
+    before = read_entry(database_path, day)
+    fields = {"measure-1": "12;5", "measure-2": " <gris>", "measure-3": "1" * 16}
+    response = submit(day_client, "/days/2026-03-14", **fields, comment="nouveau")
+    assert response.status_code == 422
+    assert "Rien n'a été enregistré" in response.text
+    assert "« température » attend un nombre" in response.text
+    assert "« &lt;b&gt;pas&lt;/b&gt; » dépasse 15 chiffres." in response.text
+    assert [value for _, value in read_fields(response.text)] == [
+        *("1" * 16, "12;5", " &lt;gris&gt;"),
+    ]
+    assert "nouveau</textarea>" in response.text
+    assert read_entry(database_path, day) == before
+
+
+def test_refused_day_shows_saved_value_of_a_field_not_received(
+    day_client: FlaskClient,
+) -> None:
+    response = submit(day_client, "/days/2026-03-14", **{"measure-1": "abc"})
+    values = [value for _, value in read_fields(response.text)]
+    assert values == ["0", "abc", "gris &#34;clair&#34;"]
+
+
+def test_submit_day_leaves_untracked_measures_alone(
+    day_client: FlaskClient, database_path: Path
+) -> None:
+    day = date(2026, 3, 14)
+    with closing(connect(database_path)) as connection, connection:
+        _ = connection.execute(
+            """
+            INSERT INTO daily_value (measure_id, value_type, day, number_value)
+            VALUES (9, 'number', '2026-03-14', 4)
+            """
+        )
+    fields = {"measure-1": "", "measure-2": "", "measure-3": "", "measure-9": "5"}
+    _ = submit(day_client, "/days/2026-03-14", **fields)
+    assert read_entry(database_path, day) == {"values": {9: 4.0}, "comment": None}
+
+
+@pytest.mark.parametrize("day", ["2026-03-16", "2026-02-30"])
+def test_submit_day_refuses_future_and_impossible_dates(
+    day_client: FlaskClient, database_path: Path, day: str
+) -> None:
+    response = submit(day_client, f"/days/{day}", **{"measure-1": "1"})
+    assert response.status_code == 404
+    assert read_entry(database_path, date(2026, 3, 16))["values"] == {}
+
+
+def test_form_sends_to_the_displayed_day(day_client: FlaskClient) -> None:
+    # Même si minuit passe pendant la saisie, ou après un enregistrement.
+    page = day_client.get("/days/2026-03-14?saved=1").text
+    assert 'method="post" action="/days/2026-03-14"' in page
+
+
+def test_submit_day_refuses_other_sites(
+    day_client: FlaskClient, database_path: Path
+) -> None:
+    before = read_entry(database_path, date(2026, 3, 14))
+    response = day_client.post(
+        "/days/2026-03-14",
+        data={"measure-1": "1"},
+        headers={"Origin": "https://example.com"},
+    )
+    assert response.status_code == 403
+    assert read_entry(database_path, date(2026, 3, 14)) == before
+
+
+def test_only_a_refused_day_is_marked_unsaved(day_client: FlaskClient) -> None:
+    url = "/days/2026-03-14"
+    assert " data-unsaved>" not in day_client.get(url).text
+    assert " data-unsaved>" in submit(day_client, url, **{"measure-1": "abc"}).text
+
+
+def test_day_script_is_served(day_client: FlaskClient) -> None:
+    assert '<script src="/static/day.js">' in day_client.get("/days/2026-03-14").text
+    assert day_client.get("/static/day.js").status_code == 200

@@ -1,15 +1,22 @@
 """Contrôle des valeurs saisies dans les formulaires."""
 
-from collections.abc import Collection, Mapping
+import re
+from collections.abc import Collection, Mapping, Sequence
+from datetime import date
 from typing import TypedDict
 
-from vidimost.repository import NewMeasure
+from vidimost.repository import DailyEntryUpdate, Measure, NewMeasure
 
 # Limites du modèle de données.
 NAME_MAX_LENGTH = 50
 UNIT_MAX_LENGTH = 10
 # Au-delà, une valeur affichée n'aurait plus de sens.
 DECIMALS_MAX = 10
+# Nombre tel qu'il se tape, avec une virgule ou un point. Python accepterait aussi
+# « 1e5 », « 1_000 » ou « nan ».
+NUMBER = re.compile(r"-?[0-9]+(?:[.,][0-9]+)?")
+# Au-delà, SQLite arrondirait le nombre : https://www.sqlite.org/floatingpoint.html
+NUMBER_MAX_DIGITS = 15
 
 
 class MeasureInput(TypedDict):
@@ -22,6 +29,14 @@ class MeasureInput(TypedDict):
     decimals: str
 
 
+class DayInput(TypedDict):
+    """Ce qui est tapé pour une journée, à réafficher tel quel après un refus."""
+
+    # Par identifiant de mesure, seulement pour les champs reçus.
+    values: dict[int, str]
+    comment: str
+
+
 # Formulaire de mesure avant toute saisie.
 BLANK_MEASURE: MeasureInput = {
     "group_id": "",
@@ -30,6 +45,26 @@ BLANK_MEASURE: MeasureInput = {
     "unit": "",
     "decimals": "1",
 }
+
+
+def parse_day(text: str) -> date | None:
+    """Rend `None` si la date n'existe pas ou n'est pas écrite AAAA-MM-JJ."""
+    try:
+        day = date.fromisoformat(text)
+    except ValueError:
+        return None
+    # Python accepte aussi 20261227 ou 2026-W52-7 : une journée aurait alors
+    # plusieurs adresses.
+    return day if day.isoformat() == text else None
+
+
+def check_day(text: str, day: date | None, today: date) -> str | None:
+    """Rend le message à afficher si la journée est refusée."""
+    if day is None:
+        return f"La date « {text} » n'existe pas."
+    if day > today:
+        return "Cette journée n'a pas encore commencé : elle ne peut pas être saisie."
+    return None
 
 
 def check_name(label: str, name: str) -> str | None:
@@ -95,4 +130,56 @@ def parse_measure(values: MeasureInput) -> NewMeasure:
         "value_type": "number",
         "unit": values["unit"].strip() or None,
         "decimals": int(values["decimals"]),
+    }
+
+
+def read_day_input(fields: Mapping[str, str], measures: Sequence[Measure]) -> DayInput:
+    names = {measure["id"]: f"measure-{measure['id']}" for measure in measures}
+    return {
+        "values": {id: fields[name] for id, name in names.items() if name in fields},
+        "comment": fields.get("comment", ""),
+    }
+
+
+def check_number(name: str, text: str) -> str | None:
+    """Rend le message à afficher si le nombre est refusé."""
+    if not NUMBER.fullmatch(text):
+        return f"« {name} » attend un nombre, comme 12,5 ou -3, et non « {text} »."
+    if sum(map(str.isdigit, text)) > NUMBER_MAX_DIGITS:
+        return f"« {name} » dépasse {NUMBER_MAX_DIGITS} chiffres."
+    return None
+
+
+def check_day_input(day_input: DayInput, measures: Sequence[Measure]) -> dict[int, str]:
+    """Rend le message à afficher pour chaque mesure refusée."""
+    errors = {
+        measure["id"]: check_number(measure["name"], text)
+        for measure in measures
+        if measure["value_type"] == "number"
+        and (text := day_input["values"].get(measure["id"], "").strip())
+    }
+    return {id: error for id, error in errors.items() if error is not None}
+
+
+def parse_number(text: str) -> float:
+    # Ajouter zéro change « -0 » en 0.
+    return float(text.replace(",", ".")) + 0.0
+
+
+def parse_day_input(
+    day_input: DayInput, measures: Sequence[Measure]
+) -> DailyEntryUpdate:
+    """Suppose des valeurs acceptées par `check_day_input`."""
+    number_ids = {
+        measure["id"] for measure in measures if measure["value_type"] == "number"
+    }
+    texts = {id: text.strip() for id, text in day_input["values"].items()}
+    # Les navigateurs envoient les fins de ligne sous la forme « \r\n ».
+    comment = day_input["comment"].replace("\r\n", "\n").strip()
+    return {
+        "values": {
+            id: (parse_number(text) if id in number_ids else text) if text else None
+            for id, text in texts.items()
+        },
+        "comment": comment or None,
     }

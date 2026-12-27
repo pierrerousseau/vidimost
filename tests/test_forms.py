@@ -1,11 +1,19 @@
+from datetime import date
+
 import pytest
 
 from vidimost.forms import (
+    check_day,
+    check_day_input,
     check_measure,
     check_name,
+    parse_day,
+    parse_day_input,
     parse_measure,
+    read_day_input,
     read_measure_input,
 )
+from vidimost.repository import Measure, ValueType
 
 # Saisie acceptée, à modifier champ par champ.
 VALID = {
@@ -94,3 +102,114 @@ def test_parse_measure_drops_number_settings_of_text() -> None:
     changes = {"value_type": "text", "unit": "km", "decimals": "2"}
     measure = parse_measure(read_measure_input(VALID | changes))
     assert (measure["unit"], measure["decimals"]) == (None, None)
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("2026-03-14", date(2026, 3, 14)),
+        ("2024-02-29", date(2024, 2, 29)),
+        ("2026-02-30", None),
+        ("20260314", None),
+        ("2026-W11-6", None),
+        ("hier", None),
+        ("", None),
+    ],
+)
+def test_parse_day(text: str, expected: date | None) -> None:
+    assert parse_day(text) == expected
+
+
+@pytest.mark.parametrize(
+    ("text", "message"),
+    [
+        ("2026-03-13", None),
+        ("2026-03-14", None),
+        ("2026-03-15", "Cette journée n'a pas encore commencé"),
+        ("2026-02-30", "La date « 2026-02-30 » n'existe pas."),
+    ],
+)
+def test_check_day(text: str, message: str | None) -> None:
+    error = check_day(text, parse_day(text), date(2026, 3, 14))
+    if message is None:
+        assert error is None
+    else:
+        assert error is not None
+        assert message in error
+
+
+def make_measure(id: int, name: str, value_type: ValueType) -> Measure:
+    return {
+        "id": id,
+        "group_id": 1,
+        "name": name,
+        "value_type": value_type,
+        "unit": None,
+        "decimals": 1 if value_type == "number" else None,
+    }
+
+
+MEASURES = [make_measure(1, "température", "number"), make_measure(2, "ciel", "text")]
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("12,5", 12.5),
+        ("12.5", 12.5),
+        ("-3", -3.0),
+        ("0", 0.0),
+        (" 007 ", 7.0),
+        ("0,00000000000001", 1e-14),
+        ("-99999999999999,9", -99999999999999.9),
+        ("", None),
+        ("   ", None),
+    ],
+)
+def test_number_is_accepted(text: str, expected: float | None) -> None:
+    day_input = read_day_input({"measure-1": text}, MEASURES)
+    assert check_day_input(day_input, MEASURES) == {}
+    assert parse_day_input(day_input, MEASURES)["values"] == {1: expected}
+
+
+def test_minus_zero_becomes_zero() -> None:
+    day_input = read_day_input({"measure-1": "-0"}, MEASURES)
+    assert str(parse_day_input(day_input, MEASURES)["values"][1]) == "0.0"
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        *("12;5", "1 200", "abc", "1e5", "1_000", "nan", "inf", "+3", "--3", "-"),
+        *("1,2,3", "12,", ",5", "٣"),
+    ],
+)
+def test_badly_written_number_is_refused(text: str) -> None:
+    day_input = read_day_input({"measure-1": text}, MEASURES)
+    assert check_day_input(day_input, MEASURES) == {
+        1: f"« température » attend un nombre, comme 12,5 ou -3, et non « {text} »."
+    }
+
+
+def test_number_with_more_than_15_digits_is_refused() -> None:
+    day_input = read_day_input({"measure-1": "-1234567890,123456"}, MEASURES)
+    assert check_day_input(day_input, MEASURES) == {
+        1: "« température » dépasse 15 chiffres."
+    }
+
+
+def test_texts_are_trimmed_and_blank_ones_are_absent() -> None:
+    fields = {"measure-2": " 12;5 ", "comment": "  un\r\ndeux \r\n"}
+    day_input = read_day_input(fields, MEASURES)
+    assert check_day_input(day_input, MEASURES) == {}
+    assert parse_day_input(day_input, MEASURES) == {
+        "values": {2: "12;5"},
+        "comment": "un\ndeux",
+    }
+    blank = read_day_input({"measure-2": " ", "comment": "\r\n"}, MEASURES)
+    assert parse_day_input(blank, MEASURES) == {"values": {2: None}, "comment": None}
+
+
+def test_read_day_input_ignores_unknown_measures() -> None:
+    fields = {"measure-1": "1", "measure-99": "2", "autre": "3"}
+    assert read_day_input(fields, MEASURES) == {"values": {1: "1"}, "comment": ""}

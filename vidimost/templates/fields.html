@@ -1,0 +1,13 @@
+{% macro error_attributes(id, error) %}
+{%- if error %} aria-invalid="true" aria-describedby="{{ id }}-error" autofocus{% endif %}
+{%- endmacro %}
+{% macro error_message(id, error) %}
+{%- if error %}<p id="{{ id }}-error" role="alert">{{ error }}</p>{% endif %}
+{%- endmacro %}
+{% macro text_field(id, name, label, value, error) %}
+<p>
+          <label for="{{ id }}">{{ label }}</label>
+          <input id="{{ id }}" name="{{ name }}" value="{{ value }}"{{ error_attributes(id, error) }}>
+        </p>
+        {{ error_message(id, error) }}
+{%- endmacro %}

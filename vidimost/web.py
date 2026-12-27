@@ -1,8 +1,9 @@
 """Pages de Vidimost."""
 
 import sqlite3
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from contextlib import closing
+from datetime import date, timedelta
 from functools import partial
 from http import HTTPStatus
 from pathlib import Path
@@ -11,12 +12,19 @@ from flask import Flask, abort, redirect, render_template, request, url_for
 from werkzeug.wrappers import Response
 
 from vidimost.database import connect
+from vidimost.display import format_day, format_number
 from vidimost.forms import (
     BLANK_MEASURE,
+    DayInput,
     MeasureInput,
+    check_day,
+    check_day_input,
     check_measure,
     check_name,
+    parse_day,
+    parse_day_input,
     parse_measure,
+    read_day_input,
     read_measure_input,
 )
 from vidimost.repository import (
@@ -26,6 +34,9 @@ from vidimost.repository import (
     create_measure,
     list_groups,
     list_measures,
+    list_tracked_measures,
+    read_daily_entry,
+    update_daily_entry,
 )
 
 # Seuls noms d'hôte acceptés. Un site malveillant peut faire pointer son propre
@@ -113,13 +124,101 @@ def submit_measure(database_path: Path) -> Response | tuple[str, HTTPStatus]:
     return page, HTTPStatus.UNPROCESSABLE_ENTITY
 
 
-def create_app(database_path: Path) -> Flask:
+def choose_day(read_today: Callable[[], date]) -> Response:
+    """Mène à la journée demandée par le champ de date, ou à aujourd'hui."""
+    day = request.args.get("day") or read_today().isoformat()
+    return redirect(url_for("show_day", day_text=day), HTTPStatus.SEE_OTHER)
+
+
+def format_values(values: Mapping[int, float | str]) -> dict[int, str]:
+    return {
+        measure_id: value if isinstance(value, str) else format_number(value)
+        for measure_id, value in values.items()
+    }
+
+
+def render_day(
+    connection: sqlite3.Connection,
+    day: date,
+    today: date,
+    day_input: DayInput | None = None,
+    errors: Mapping[int, str] | None = None,
+) -> str:
+    entry = read_daily_entry(connection, day)
+    values, comment = format_values(entry["values"]), entry["comment"] or ""
+    if day_input is not None:
+        # Une mesure créée depuis l'ouverture du formulaire garde sa valeur
+        # enregistrée : un champ vide l'effacerait à l'envoi suivant.
+        values, comment = values | day_input["values"], day_input["comment"]
+    return render_template(
+        "day.html",
+        day=day,
+        day_label=format_day(day),
+        today=today,
+        previous_day=day - timedelta(days=1) if day > date.min else None,
+        next_day=day + timedelta(days=1) if day < today else None,
+        groups=list_groups(connection),
+        measures=list_tracked_measures(connection),
+        values=values,
+        comment=comment,
+        errors=errors or {},
+        # Ajouté à l'adresse par `submit_day`.
+        is_saved="saved" in request.args,
+    )
+
+
+def refuse_day(error: str | None) -> tuple[str, HTTPStatus]:
+    return render_template("day_error.html", error=error), HTTPStatus.NOT_FOUND
+
+
+def show_day(
+    database_path: Path, read_today: Callable[[], date], day_text: str
+) -> str | tuple[str, HTTPStatus]:
+    day, today = parse_day(day_text), read_today()
+    error = check_day(day_text, day, today)
+    if day is None or error is not None:
+        return refuse_day(error)
+    with closing(connect(database_path)) as connection:
+        return render_day(connection, day, today)
+
+
+def submit_day(
+    database_path: Path, read_today: Callable[[], date], day_text: str
+) -> Response | tuple[str, HTTPStatus]:
+    day, today = parse_day(day_text), read_today()
+    error = check_day(day_text, day, today)
+    if day is None or error is not None:
+        return refuse_day(error)
+    with closing(connect(database_path)) as connection:
+        measures = list_tracked_measures(connection)
+        day_input = read_day_input(request.form, measures)
+        errors = check_day_input(day_input, measures)
+        if errors:
+            page = render_day(connection, day, today, day_input, errors)
+            return page, HTTPStatus.UNPROCESSABLE_ENTITY
+        update_daily_entry(connection, day, parse_day_input(day_input, measures))
+    return redirect(url_for("show_day", day_text=day, saved=1), HTTPStatus.SEE_OTHER)
+
+
+def create_app(
+    database_path: Path, read_today: Callable[[], date] = date.today
+) -> Flask:
     app = Flask(__name__)
     app.config["TRUSTED_HOSTS"] = TRUSTED_HOSTS
     _ = app.before_request(refuse_other_sites)
     app.add_url_rule("/", "show_home", partial(show_home, database_path))
     app.add_url_rule(
         "/measures", "show_measures", partial(show_measures, database_path)
+    )
+    app.add_url_rule("/days", "choose_day", partial(choose_day, read_today))
+    app.add_url_rule(
+        "/days/<day_text>", "show_day", partial(show_day, database_path, read_today)
+    )
+    app.add_url_rule(
+        "/days/<day_text>",
+        "submit_day",
+        partial(submit_day, database_path, read_today),
+        methods=["POST"],
     )
     app.add_url_rule(
         "/measures",

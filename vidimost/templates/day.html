@@ -1,0 +1,53 @@
+{% extends "base.html" %}
+{% from "fields.html" import text_field %}
+{% block title %}{{ day_label }}{% endblock %}
+{% block content %}
+      <p><a href="{{ url_for('show_home') }}">Accueil</a></p>
+      <h1>{{ day_label }}</h1>
+      <nav aria-label="Autres journées">
+        {% if previous_day %}
+        <a href="{{ url_for('show_day', day_text=previous_day) }}">Jour précédent</a>
+        {% endif %}
+        {% if next_day %}
+        <a href="{{ url_for('show_day', day_text=next_day) }}">Jour suivant</a>
+        {% endif %}
+        <form action="{{ url_for('choose_day') }}">
+          <label for="day">Aller au</label>
+          <input type="date" id="day" name="day" value="{{ day }}" max="{{ today }}" required>
+          <button>Afficher</button>
+        </form>
+      </nav>
+      {% if is_saved %}
+      <p role="status">Journée enregistrée.</p>
+      {% endif %}
+      {% if errors %}
+      <p role="alert">Rien n'a été enregistré : corrigez les valeurs signalées ci-dessous.</p>
+      {% endif %}
+      {% if measures %}
+      <form id="day-form" method="post" action="{{ url_for('submit_day', day_text=day) }}" autocomplete="off"{% if errors %} data-unsaved{% endif %}>
+      {% for group in groups %}
+      {% for measure in measures if measure.group_id == group.id %}
+      {% if loop.first %}
+      <fieldset>
+        <legend>{{ group.name }}</legend>
+      {% endif %}
+        {% set id = "measure-%d" % measure.id %}
+        {% set label = "%s (%s)" % (measure.name, measure.unit) if measure.unit else measure.name %}
+        {{ text_field(id, id, label, values[measure.id], errors[measure.id]) }}
+      {% if loop.last %}
+      </fieldset>
+      {% endif %}
+      {% endfor %}
+      {% endfor %}
+      <p>
+        <label for="comment">Commentaire</label>
+        <textarea id="comment" name="comment" rows="3">
+{{ comment }}</textarea>
+      </p>
+      <button>Enregistrer</button>
+      </form>
+      <script src="{{ url_for('static', filename='day.js') }}"></script>
+      {% else %}
+      <p>Aucune mesure n'est suivie. <a href="{{ url_for('show_measures') }}">Créez-en une</a> pour pouvoir saisir une journée.</p>
+      {% endif %}
+{% endblock %}
