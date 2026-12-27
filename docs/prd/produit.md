@@ -20,7 +20,7 @@ Ce travail est répétitif et source d'erreurs que rien ne signale. L'analyse du
 - 22 plages de cellules sur 7 601 ne correspondent pas à la bonne période ;
 - pendant 3 semaines, une moyenne et un minimum ont été intervertis ;
 - 16 résultats affichés sur 6 665 vérifiés sont donc faux ;
-- 2 valeurs mal tapées (un point-virgule au lieu de la virgule) sont prises pour du texte et ignorées dans les moyennes.
+- 3 valeurs mal tapées (un point-virgule au lieu de la virgule) sont prises pour du texte et ignorées dans les moyennes.
 
 La saisie elle-même n'est pas le problème à résoudre.
 
