@@ -61,7 +61,8 @@ Les cases cochées et le statut `Implémentée` sont des affirmations, pas des p
 
 **Exécution :**
 
-- Lance les vérifications du projet (tests, lint, build) et note leur résultat réel.
+- Lance toutes les commandes de la section « Vérifications » de `CLAUDE.md` : format, lint, types (`basedpyright`), tests et états des documents. Lance-les toutes, même si l'une échoue, et note leur résultat réel. N'utilise aucune option qui corrige les fichiers, comme `--fix`.
+- Cherche dans le code relu les erreurs passées sous silence : `noqa`, `pyright: ignore`, `type: ignore`, test sauté ou règle désactivée dans la configuration. Sans accord noté dans « Décisions et écarts », c'est un problème bloquant.
 - Essaie les comportements que les tests ne couvrent pas, au besoin avec un essai jetable hors du dépôt (`mktemp -d`).
 - Regarde si les tests prouvent quelque chose : un test qui ne peut pas échouer ou qui a été affaibli pour passer est un problème.
 
@@ -97,14 +98,14 @@ Ton dernier message est le rapport, en français et dans un ton neutre, selon ce
 - <point non bloquant>
 
 ## Vérifications
-- `<commande>` : <résultat réel>
+- `<commande>` : <résultat réel>, une ligne par commande de `CLAUDE.md`
 - Non vérifié : <ce qui n'a pas pu l'être, et pourquoi>
 ```
 
-Un problème est bloquant s'il fait échouer un critère, casse un comportement existant, ou peut perdre ou exposer des données.
+Un problème est bloquant s'il fait échouer un critère, casse un comportement existant, peut perdre ou exposer des données, ou fait échouer une vérification du projet. Si l'échec existait avant ce travail, dis-le et classe-le en remarque.
 
 Choisis le verdict ainsi, en retenant le premier qui s'applique :
 
 - `À corriger` : au moins un critère n'est pas conforme ou un problème est bloquant.
-- `Non concluant` : le travail reste introuvable, ou un critère n'a pas pu être vérifié.
-- `Conforme` : tous les critères sont vérifiés et conformes, sans problème bloquant.
+- `Non concluant` : le travail reste introuvable, ou un critère ou une vérification du projet n'a pas pu être contrôlé.
+- `Conforme` : tous les critères sont vérifiés et conformes, toutes les vérifications du projet passent, et il n'y a aucun problème bloquant.

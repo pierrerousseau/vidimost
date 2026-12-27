@@ -79,7 +79,7 @@ Présente le plan, puis termine ton message et attends. Ne code rien avant la va
 Pour chaque étape :
 
 1. **Coder** uniquement cette étape, en suivant les ADR acceptés et les conventions du code. Signale ce que tu remarques d'autre sans y toucher.
-2. **Vérifier** avec le contrôle prévu dans le plan.
+2. **Vérifier** avec le contrôle prévu dans le plan, puis avec les commandes de la section « Vérifications » de `CLAUDE.md`.
 3. **Préparer la relecture** : lance `git add -N <fichier>` sur chaque nouveau fichier, sinon il n'apparaîtrait pas dans `git diff`. N'indexe aucun contenu.
 4. **Faire une pause** : termine ton message et attends, même si tout semble bon. Donne :
    - **Fait :** le résultat et les fichiers modifiés ;
@@ -103,9 +103,9 @@ Note chaque réponse dans « Décisions et écarts ». Si elle change le comport
 
 Après la validation de la dernière étape :
 
-1. Relance toutes les vérifications du projet.
+1. Relance toutes les commandes de la section « Vérifications » de `CLAUDE.md`.
 2. Pour une spec, contrôle chaque critère `CA-n` et coche ceux que tu as réellement vérifiés. Demande au développeur de confirmer ceux qui se contrôlent à la main. Si tous sont cochés, passe la spec et sa ligne de l'index à `Implémentée`. Sinon, garde `Validée` et dis ce qui manque.
-3. Passe le plan à `Terminé` si tout est fait, et montre ces dernières modifications de documents avant de les indexer.
+3. Passe le plan à `Terminé` si tout est fait, relance `uv run python tools/check_docs.py` pour contrôler les états, et montre ces dernières modifications de documents avant de les indexer.
 4. Propose un message de commit au format de `CLAUDE.md`, qui couvre tout ce qui est indexé. Rappelle les écarts avec la spec et ce qui n'a pas pu être vérifié.
 5. Propose aussi une relecture indépendante avec `/check <slug>`, avant ou après le commit.
 
