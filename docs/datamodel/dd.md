@@ -44,6 +44,7 @@ Les résumés sont recalculés à partir des valeurs quotidiennes. Une correctio
 | minimum-période | plus petite valeur | minimum des valeur-nombre |
 | moyenne-période | moyenne d'une mesure sur la période | somme des valeur-nombre ÷ nombre de valeurs |
 | moyenne-pondérée-période | moyenne d'une mesure, pondérée par une autre | somme des (valeur × poids) ÷ somme des poids, sur les journées où les deux sont présentes ; aucun résultat si la somme des poids est nulle |
+| nombre-valeurs | nombre de valeurs d'une mesure, qu'effacerait sa suppression (EX-01) | nombre de valeurs enregistrées pour la mesure |
 | numéro-semaine | numéro ISO 8601 de la semaine | déduit de début-période |
 | période-incomplète | la période est encore en cours | fin-période est aujourd'hui ou plus tard |
 | progression-période | gain ou perte sur la période | dernière valeur de la période − dernière valeur connue avant début-période ; aucun résultat si l'une manque |
