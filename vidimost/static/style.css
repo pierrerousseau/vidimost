@@ -2,3 +2,51 @@
 form:has([name="value_type"][value="text"]:checked) .number-only {
   display: none;
 }
+
+/* Tableau des résumés : les titres et les périodes restent visibles quand la page
+   défile. La première colonne a une largeur fixe, car le nom d'un groupe, bien plus
+   étroit que ses colonnes, s'arrête juste à côté d'elle. */
+.summary-table {
+  --period-width: 16rem;
+  border-collapse: separate;
+  border-spacing: 0;
+  white-space: nowrap;
+}
+.summary-table :is(th, td) {
+  padding: 0.2rem 0.5rem;
+  background: Canvas;
+  text-align: right;
+}
+.summary-table thead {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+}
+.summary-table thead tr:last-child th {
+  border-bottom: 1px solid;
+}
+.summary-table .period {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  box-sizing: border-box;
+  min-width: var(--period-width);
+  max-width: var(--period-width);
+  border-right: 1px solid;
+  text-align: left;
+}
+.summary-table thead .period {
+  border-bottom: 1px solid;
+}
+.summary-table .spanning {
+  border-left: 1px solid;
+  text-align: left;
+}
+.summary-table .spanning span {
+  position: sticky;
+  left: calc(var(--period-width) + 0.5rem);
+}
+.summary-table .days {
+  display: block;
+  font-weight: normal;
+}

@@ -21,6 +21,8 @@ from werkzeug.wrappers import Response
 
 from vidimost.database import connect
 from vidimost.display import (
+    PERIOD_TYPE_LABELS,
+    RESULT_LABELS,
     SUMMARY_TYPE_LABELS,
     VALUE_TYPE_LABELS,
     format_day,
@@ -51,10 +53,13 @@ from vidimost.history import DAY_SHEET, PERIOD_SHEETS, parse_history
 from vidimost.importer import ImportReport, import_history
 from vidimost.repository import (
     NameTakenError,
+    PeriodType,
     create_group,
     create_measure,
     list_groups,
     list_measures,
+    list_period_results,
+    list_periods,
     list_summary_choices,
     list_tracked_measures,
     read_daily_entry,
@@ -62,6 +67,7 @@ from vidimost.repository import (
     update_summary_choices,
 )
 from vidimost.spreadsheet import read_sheets
+from vidimost.summary_table import make_headings, make_rows
 
 # Seuls noms d'hôte acceptés. Un site malveillant peut faire pointer son propre
 # nom vers cette machine : sans ce contrôle, il pourrait lire les données.
@@ -193,6 +199,27 @@ def submit_summary_choices(database_path: Path) -> Response | tuple[str, HTTPSta
             return page, HTTPStatus.UNPROCESSABLE_ENTITY
         update_summary_choices(connection, parse_summary_inputs(inputs))
     return redirect(url_for("show_summary_choices", saved=1), HTTPStatus.SEE_OTHER)
+
+
+def show_summaries(
+    database_path: Path, read_today: Callable[[], date], period_type: PeriodType
+) -> str:
+    with closing(connect(database_path)) as connection:
+        headings = make_headings(
+            list_groups(connection),
+            list_measures(connection),
+            list_summary_choices(connection),
+        )
+        periods = list_periods(connection, period_type)
+        results = list_period_results(connection, period_type)
+    return render_template(
+        "summaries.html",
+        period_type=period_type,
+        period_type_labels=PERIOD_TYPE_LABELS,
+        result_labels=RESULT_LABELS,
+        headings=headings,
+        rows=make_rows(period_type, periods, headings, results, read_today()),
+    )
 
 
 def choose_day(read_today: Callable[[], date]) -> Response:
@@ -330,6 +357,11 @@ def create_app(
         "submit_summary_choices",
         partial(submit_summary_choices, database_path),
         methods=["POST"],
+    )
+    app.add_url_rule(
+        "/summaries/<any(week, month, year):period_type>",
+        "show_summaries",
+        partial(show_summaries, database_path, read_today),
     )
     app.add_url_rule("/days", "choose_day", partial(choose_day, read_today))
     app.add_url_rule(

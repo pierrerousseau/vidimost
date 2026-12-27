@@ -1,0 +1,55 @@
+{% extends "base.html" %}
+{% block title %}Résumés{% endblock %}
+{% block content %}
+      <p><a href="{{ url_for('show_home') }}">Accueil</a></p>
+      <h1>Résumés</h1>
+      <nav aria-label="Périodes">
+        {% for type, label in period_type_labels.items() %}
+        <a href="{{ url_for('show_summaries', period_type=type) }}"{% if type == period_type %} aria-current="page"{% endif %}>{{ label }}</a>
+        {% endfor %}
+      </nav>
+      {% if not headings %}
+      <p>Aucun résumé n'est choisi. <a href="{{ url_for('show_summary_choices') }}">Choisissez-en</a> pour les voir ici.</p>
+      {% endif %}
+      {% if not rows %}
+      <p>Aucune journée n'est enregistrée. <a href="{{ url_for('choose_day') }}">Saisissez-en une</a> ou <a href="{{ url_for('show_import') }}">importez un tableur</a>.</p>
+      {% endif %}
+      {% if headings and rows %}
+      <table class="summary-table">
+        <thead>
+          <tr>
+            <th scope="col" rowspan="3" class="period">Période</th>
+            {% for group in headings %}
+            <th scope="col" colspan="{{ group.measures | sum(attribute='summary_types', start=[]) | length }}" class="spanning"><span>{{ group.name }}</span></th>
+            {% endfor %}
+          </tr>
+          <tr>
+            {% for group in headings %}
+            {% for measure in group.measures %}
+            <th scope="col" colspan="{{ measure.summary_types | length }}" class="spanning"><span>{{ measure.name }}{% if measure.unit %} ({{ measure.unit }}){% endif %}</span></th>
+            {% endfor %}
+            {% endfor %}
+          </tr>
+          <tr>
+            {% for group in headings %}
+            {% for measure in group.measures %}
+            {% for summary_type in measure.summary_types %}
+            <th scope="col">{{ result_labels[summary_type] }}</th>
+            {% endfor %}
+            {% endfor %}
+            {% endfor %}
+          </tr>
+        </thead>
+        <tbody>
+          {% for row in rows %}
+          <tr>
+            <th scope="row" class="period">{{ row.name }}{% if row.is_incomplete %} <small>(incomplète)</small>{% endif %}{% if row.days %} <small class="days">{{ row.days }}</small>{% endif %}</th>
+            {% for cell in row.cells %}
+            <td>{{ cell }}</td>
+            {% endfor %}
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+      {% endif %}
+{% endblock %}

@@ -10,6 +10,16 @@ type ValueType = Literal["number", "text"]
 type PeriodType = Literal["week", "month", "year"]
 # Résumés qui se choisissent sans autre réglage.
 type SimpleSummaryType = Literal["mean", "min", "max", "change"]
+type SummaryType = SimpleSummaryType | Literal["weighted_mean"]
+
+# Modificateurs de date de SQLite qui mènent d'une journée au début de sa période :
+# https://www.sqlite.org/lang_datefunc.html. Une semaine commence six jours avant son
+# dimanche.
+PERIOD_START_MODIFIERS: dict[PeriodType, tuple[str, str]] = {
+    "week": ("weekday 0", "-6 days"),
+    "month": ("start of month", "+0 days"),
+    "year": ("start of year", "+0 days"),
+}
 
 
 class NameTakenError(Exception):
@@ -41,6 +51,17 @@ class SummaryChoice(TypedDict):
 
     summary_types: set[SimpleSummaryType]
     weight_id: int | None
+
+
+class PeriodResults(TypedDict):
+    """Résumés d'une mesure sur une période, sans arrondi."""
+
+    mean: float
+    min: float
+    max: float
+    # `None` s'il n'y a pas de résultat.
+    change: float | None
+    weighted_mean: float | None
 
 
 class DailyEntry(TypedDict):
@@ -90,6 +111,14 @@ class WeightRow(TypedDict):
 class SummaryRow(TypedDict):
     measure_id: int
     summary_type: SimpleSummaryType
+
+
+class StartDayRow(TypedDict):
+    start_day: str
+
+
+class PeriodResultsRow(PeriodResults, StartDayRow):
+    measure_id: int
 
 
 class DailyValueRow(TypedDict):
@@ -167,6 +196,76 @@ def list_summary_choices(connection: sqlite3.Connection) -> dict[int, SummaryCho
             "weight_id": row["weight_id"],
         }
         for row in weights
+    }
+
+
+def list_periods(connection: sqlite3.Connection, period_type: PeriodType) -> list[date]:
+    """Rend le début de chaque période qui a une journée, la plus récente d'abord."""
+    query = """
+        SELECT DISTINCT date(day, ?, ?) AS start_day
+        FROM daily_entry ORDER BY start_day DESC
+    """
+    modifiers = PERIOD_START_MODIFIERS[period_type]
+    rows = cast(list[StartDayRow], read_rows(connection, query, modifiers))
+    return [date.fromisoformat(row["start_day"]) for row in rows]
+
+
+def list_period_results(
+    connection: sqlite3.Connection, period_type: PeriodType
+) -> dict[tuple[date, int], PeriodResults]:
+    """Rend les résultats par début de période et par mesure.
+
+    Une mesure sans valeur dans une période n'y figure pas.
+    """
+    query = """
+        WITH weighted_value AS (
+            SELECT
+                date(daily_value.day, ?, ?) AS start_day,
+                daily_value.day,
+                measure.id AS measure_id,
+                daily_value.number_value AS value,
+                weight.number_value AS weight
+            FROM daily_value
+            JOIN measure ON measure.id = daily_value.measure_id
+            LEFT JOIN daily_value AS weight
+                ON weight.measure_id = measure.weight_id
+                AND weight.day = daily_value.day
+            WHERE measure.value_type = 'number'
+        ),
+        result AS (
+            SELECT
+                start_day,
+                measure_id,
+                avg(value) AS mean,
+                min(value) AS min,
+                max(value) AS max,
+                -- Un jour sans poids donne NULL, que les deux sommes ignorent.
+                sum(value * weight) / nullif(sum(weight), 0) AS weighted_mean,
+                max(day) AS last_day
+            FROM weighted_value GROUP BY start_day, measure_id
+        )
+        SELECT
+            result.*,
+            -- La ligne précédente est celle de la dernière période qui a une valeur,
+            -- même lointaine.
+            latest.number_value - lag(latest.number_value) OVER (
+                PARTITION BY result.measure_id ORDER BY result.start_day
+            ) AS change
+        FROM result
+        JOIN daily_value AS latest
+            ON latest.measure_id = result.measure_id AND latest.day = result.last_day
+    """
+    modifiers = PERIOD_START_MODIFIERS[period_type]
+    rows = cast(list[PeriodResultsRow], read_rows(connection, query, modifiers))
+    return {
+        (date.fromisoformat(row["start_day"]), row["measure_id"]): {
+            "mean": row["mean"],
+            "min": row["min"],
+            "max": row["max"],
+            "change": row["change"],
+            "weighted_mean": row["weighted_mean"],
+        }
+        for row in rows
     }
 
 

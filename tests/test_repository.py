@@ -1,6 +1,7 @@
 import sqlite3
+from collections.abc import Sequence
 from contextlib import closing
-from datetime import date
+from datetime import date, timedelta
 from pathlib import Path
 from typing import cast
 
@@ -11,11 +12,15 @@ from vidimost.repository import (
     DailyEntryUpdate,
     NameTakenError,
     NewMeasure,
+    PeriodResults,
+    PeriodType,
     SummaryChoice,
     create_group,
     create_measure,
     list_groups,
     list_measures,
+    list_period_results,
+    list_periods,
     list_summary_choices,
     list_tracked_measures,
     read_daily_entry,
@@ -340,3 +345,144 @@ def test_update_summary_choices_saves_all_or_nothing(
         )
     assert list_summary_choices(filled_connection) == before
     assert list_weighted_means(filled_connection) == [1]
+
+
+@pytest.fixture
+def history_connection(connection: sqlite3.Connection) -> sqlite3.Connection:
+    """Deux semaines à cheval sur 2024 et 2025, la mesure 3 n'étant plus suivie."""
+    _ = connection.executescript(
+        """
+        INSERT INTO measure_group (id, name, position) VALUES (1, 'jeux', 1);
+        INSERT INTO measure
+            (id, group_id, name, position, is_tracked, value_type, decimals)
+        VALUES
+            (1, 1, 'score', 1, 1, 'number', 1),
+            (2, 1, 'lieu', 2, 1, 'text', NULL),
+            (3, 1, 'essais', 3, 0, 'number', 0);
+        INSERT INTO daily_entry (day, comment)
+        VALUES
+            ('2024-12-29', NULL), ('2024-12-30', NULL), ('2024-12-31', NULL),
+            ('2025-01-05', NULL), ('2025-02-10', 'sans valeur');
+        INSERT INTO daily_value (measure_id, value_type, day, number_value, text_value)
+        VALUES
+            (1, 'number', '2024-12-29', 7, NULL),
+            (1, 'number', '2024-12-30', 1, NULL),
+            (2, 'text', '2024-12-31', NULL, '12'),
+            (1, 'number', '2025-01-05', 4, NULL),
+            (3, 'number', '2025-01-05', 0, NULL);
+        """
+    )
+    return connection
+
+
+@pytest.mark.parametrize(
+    ("period_type", "expected"),
+    [
+        ("week", [date(2025, 2, 10), date(2024, 12, 30), date(2024, 12, 23)]),
+        ("month", [date(2025, 2, 1), date(2025, 1, 1), date(2024, 12, 1)]),
+        ("year", [date(2025, 1, 1), date(2024, 1, 1)]),
+    ],
+)
+def test_list_periods_covers_every_day_latest_first(
+    history_connection: sqlite3.Connection,
+    period_type: PeriodType,
+    expected: list[date],
+) -> None:
+    assert list_periods(history_connection, period_type) == expected
+
+
+def test_list_periods_without_any_day(connection: sqlite3.Connection) -> None:
+    assert list_periods(connection, "week") == []
+
+
+def make_results(
+    mean: float,
+    min: float,
+    max: float,
+    change: float | None = None,
+    weighted_mean: float | None = None,
+) -> PeriodResults:
+    return {
+        "mean": mean,
+        "min": min,
+        "max": max,
+        "change": change,
+        "weighted_mean": weighted_mean,
+    }
+
+
+def test_week_results_ignore_days_without_value_and_count_zero(
+    history_connection: sqlite3.Connection,
+) -> None:
+    # « lieu » est un texte, et la journée du 10 février n'a qu'un commentaire.
+    assert list_period_results(history_connection, "week") == {
+        (date(2024, 12, 23), 1): make_results(7, 7, 7),
+        (date(2024, 12, 30), 1): make_results(2.5, 1, 4, change=-3),
+        (date(2024, 12, 30), 3): make_results(0, 0, 0),
+    }
+
+
+@pytest.mark.parametrize("period_type", ["month", "year"])
+def test_month_and_year_results_split_the_week_between_years(
+    history_connection: sqlite3.Connection, period_type: PeriodType
+) -> None:
+    results = list_period_results(history_connection, period_type)
+    starts = {"month": date(2024, 12, 1), "year": date(2024, 1, 1)}
+    assert results == {
+        (starts[period_type], 1): make_results(4, 1, 7),
+        (date(2025, 1, 1), 1): make_results(4, 4, 4, change=3),
+        (date(2025, 1, 1), 3): make_results(0, 0, 0),
+    }
+
+
+def read_weighted_mean(
+    connection: sqlite3.Connection, pairs: Sequence[tuple[float | None, float | None]]
+) -> float | None:
+    """Enregistre une valeur et un poids par jour, à partir du lundi 9 mars 2026."""
+    choice: SummaryChoice = {"summary_types": set(), "weight_id": 3}
+    update_summary_choices(connection, {1: choice})
+    monday = date(2026, 3, 9)
+    for index, (value, weight) in enumerate(pairs):
+        day = monday + timedelta(days=index)
+        values: dict[int, float | str | None] = {1: value, 3: weight}
+        update_daily_entry(connection, day, {"values": values, "comment": None})
+    return list_period_results(connection, "week")[monday, 1]["weighted_mean"]
+
+
+@pytest.mark.parametrize(
+    ("pairs", "expected"),
+    [
+        ([(10, 1), (20, 3)], 17.5),
+        ([(10, 1), (20, 3), (99, None), (None, 5)], 17.5),
+        ([(10, 0), (20, 3)], 20),
+        ([(10, 0), (20, 0)], None),
+        ([(10, None)], None),
+    ],
+)
+def test_weighted_mean_uses_days_with_both_values(
+    history_connection: sqlite3.Connection,
+    pairs: list[tuple[float | None, float | None]],
+    expected: float | None,
+) -> None:
+    assert read_weighted_mean(history_connection, pairs) == expected
+
+
+def test_change_starts_from_the_last_known_value(
+    history_connection: sqlite3.Connection,
+) -> None:
+    # Le dernier jour compte, quels que soient les valeurs et l'ordre de saisie.
+    for day, value in [(12, 1230.0), (10, 1500.0), (9, 1100.0)]:
+        update_daily_entry(
+            history_connection,
+            date(2026, 3, day),
+            {"values": {1: value}, "comment": None},
+        )
+    # La dernière valeur connue est le 4 du 5 janvier 2025.
+    start_days: dict[PeriodType, date] = {
+        "week": date(2026, 3, 9),
+        "month": date(2026, 3, 1),
+        "year": date(2026, 1, 1),
+    }
+    for period_type, start_day in start_days.items():
+        results = list_period_results(history_connection, period_type)
+        assert results[start_day, 1]["change"] == 1226
