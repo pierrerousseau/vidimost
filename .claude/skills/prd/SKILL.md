@@ -80,7 +80,7 @@ Règles de rédaction :
 - **Critères vérifiables** : « La recherche affiche ses résultats en moins de 2 s » se teste, « la recherche est rapide » non.
 - **Priorités réelles** : est indispensable ce sans quoi la première version ne sert à rien. Si tout l'est, revoir le périmètre avec l'utilisateur.
 - **Le quoi, pas le comment** : garder l'architecture et le choix des outils hors du PRD, sauf s'ils sont imposés ; ils vont alors dans les contraintes.
-- **Identifiants stables** : ne jamais renuméroter ni réutiliser un `EX-xx`, car le code, les tests et les tickets peuvent y faire référence. Marquer une exigence abandonnée « retirée », avec la raison.
+- **Identifiants uniques et stables** : la numérotation `EX-xx` est commune à tous les PRD de `docs/prd/`. Une nouvelle exigence prend le numéro qui suit le plus grand déjà utilisé, tous fichiers confondus, pour qu'un `EX-xx` cité seul reste sans ambiguïté. Ne jamais renuméroter ni réutiliser un `EX-xx`, car le code, les tests et les tickets peuvent y faire référence. Marquer une exigence abandonnée « retirée », avec la raison.
 
 ## 4. Relire et remettre
 
