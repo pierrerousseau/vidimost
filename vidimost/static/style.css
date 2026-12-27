@@ -250,8 +250,42 @@ main:has(.summary-table) {
   background: var(--page);
   text-align: right;
 }
-.summary-table tbody tr:hover :is(th, td) {
-  background: var(--line);
+/* La ligne et la colonne sous la souris sont entourées par des ombres intérieures, qui
+   ne changent ni le fond ni la taille des cases. Une case peut porter les deux contours,
+   et leurs extrémités. « 0 0 » est une ombre invisible. */
+.summary-table :is(tbody tr:hover > *, .pointed) {
+  box-shadow:
+    var(--row-edges, 0 0), var(--row-end, 0 0), var(--column-edges, 0 0),
+    var(--column-end, 0 0);
+}
+.summary-table tbody tr:hover {
+  --row-edges: inset 0 2px var(--ink), inset 0 -2px var(--ink);
+}
+.summary-table tbody tr:hover > :first-child {
+  --row-end: inset 2px 0 var(--ink);
+}
+.summary-table tbody tr:hover > :last-child {
+  --row-end: inset -2px 0 var(--ink);
+}
+/* Classe posée par pointed_column.js. */
+.summary-table .pointed {
+  --column-edges: inset 2px 0 var(--ink), inset -2px 0 var(--ink);
+  /* L'ombre s'arrête au filet du bas : sans ses deux bouts foncés, il couperait le
+     contour à chaque ligne. */
+  border-image: linear-gradient(
+      to right,
+      var(--ink) 2px,
+      var(--cell-line, var(--line)) 2px calc(100% - 2px),
+      var(--ink) calc(100% - 2px)
+    )
+    0 0 1;
+}
+.summary-table thead .pointed {
+  --cell-line: var(--field-border);
+  --column-end: inset 0 2px var(--ink);
+}
+.summary-table tbody tr:last-child .pointed {
+  --column-end: inset 0 -2px var(--ink);
 }
 .summary-table thead {
   position: sticky;

@@ -908,6 +908,15 @@ def test_summaries_lead_to_each_view(client: FlaskClient, view: str) -> None:
     assert [url for url, current, _ in links if current] == [view]
 
 
+@pytest.mark.parametrize("view", ["day", "week", "month", "year"])
+def test_each_view_highlights_the_pointed_column(
+    results_client: FlaskClient, view: str
+) -> None:
+    html = results_client.get(f"/summaries/{view}").text
+    assert '<script src="/static/pointed_column.js"></script>' in html
+    assert results_client.get("/static/pointed_column.js").status_code == 200
+
+
 def test_summaries_have_one_column_per_chosen_summary(
     results_client: FlaskClient,
 ) -> None:

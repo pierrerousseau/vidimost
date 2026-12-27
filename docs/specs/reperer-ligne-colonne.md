@@ -1,6 +1,6 @@
 # Spec : Repérer la ligne et la colonne sous la souris
 
-- **Statut :** Validée
+- **Statut :** Implémentée
 - **Issue :** à créer
 - **Mis à jour le :** 2026-12-27
 - **Références :** `EX-04` ([PRD](../prd/produit.md)), [ADR-0005](../adr/0005-ecrire-l-interface-en-html-avec-peu-de-javascript.md)
@@ -38,13 +38,13 @@ Le tableau des résumés peut avoir une cinquantaine de colonnes et plus de cent
 
 ## Critères d'acceptation
 
-- [ ] **CA-1 :** Quand la souris est sur un résultat, alors sa ligne et sa colonne sont entourées, du nom de la période au dernier résultat et du titre du résumé à la dernière période, et aucune autre ne l'est.
-- [ ] **CA-2 :** Quand la souris est sur le nom d'une période, le titre d'un résumé, ou le titre d'un groupe ou d'une mesure, alors sont entourées respectivement la ligne seule, la colonne seule, ou aucune des deux.
-- [ ] **CA-3 :** Quand la souris parcourt le tableau, alors le fond d'aucune case ne change, et aucune case ne bouge ni ne change de taille.
-- [ ] **CA-4 :** Quand la souris quitte le tableau, alors il n'y a plus de contour.
-- [ ] **CA-5 :** Quand le contour est affiché, alors son contraste avec les fonds du tableau et avec les quatre teintes pâles de la spec du style est d'au moins 3:1, et il se distingue des filets du tableau.
-- [ ] **CA-6 :** Quand le tableau a défilé dans les deux sens, alors le contour est visible sur les titres et les périodes fixes, et ne recouvre pas les autres.
-- [ ] **CA-7 :** Quand la base contient trois ans de journées et 50 mesures à trois résumés, alors le contour suit la souris en moins de 100 ms, et la page des semaines respecte toujours le `CA-14` de [sa spec](consulter-resumes.md).
+- [x] **CA-1 :** Quand la souris est sur un résultat, alors sa ligne et sa colonne sont entourées, du nom de la période au dernier résultat et du titre du résumé à la dernière période, et aucune autre ne l'est.
+- [x] **CA-2 :** Quand la souris est sur le nom d'une période, le titre d'un résumé, ou le titre d'un groupe ou d'une mesure, alors sont entourées respectivement la ligne seule, la colonne seule, ou aucune des deux.
+- [x] **CA-3 :** Quand la souris parcourt le tableau, alors le fond d'aucune case ne change, et aucune case ne bouge ni ne change de taille.
+- [x] **CA-4 :** Quand la souris quitte le tableau, alors il n'y a plus de contour.
+- [x] **CA-5 :** Quand le contour est affiché, alors son contraste avec les fonds du tableau et avec les quatre teintes pâles de la spec du style est d'au moins 3:1, et il se distingue des filets du tableau.
+- [x] **CA-6 :** Quand le tableau a défilé dans les deux sens, alors le contour est visible sur les titres et les périodes fixes, et ne recouvre pas les autres.
+- [x] **CA-7 :** Quand la base contient trois ans de journées et 50 mesures à trois résumés, alors le contour suit la souris en moins de 100 ms, et la page des semaines respecte toujours le `CA-14` de [sa spec](consulter-resumes.md).
 
 ## Repères techniques
 

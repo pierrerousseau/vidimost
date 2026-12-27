@@ -36,6 +36,8 @@ Une nouvelle mesure n'a aucun résumé, même si elle vient d'un import.
 
 La page « Résumés » montre les résumés choisis, avec une ligne par semaine, par mois ou par année, la plus récente en haut. Ils sont recalculés à chaque affichage : il n'y a rien à faire après une correction. Un tiret (`–`) indique qu'il n'y a pas de résultat.
 
+Passez la souris sur une case : sa ligne et sa colonne sont entourées, pour retrouver sa période et sa mesure.
+
 Les semaines vont du lundi au dimanche et suivent la norme ISO 8601 : la semaine `2025-S01` va du 30 décembre 2024 au 5 janvier 2025.
 
 Le lien « Jours » montre les valeurs de chaque journée, telles que vous les avez saisies, une année à la fois. Toutes les mesures de type nombre y figurent, même sans résumé choisi. Cliquez sur une date pour corriger sa journée.
