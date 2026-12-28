@@ -1,14 +1,17 @@
 {% extends "base.html" %}
-{% from "views.html" import view_links %}
+{% from "views.html" import view_links, year_links %}
 {% set menu_entry = "summaries" %}
 {% block title %}Résumés{% endblock %}
 {% block content %}
       <h1>Résumés</h1>
       {{ view_links(period_type_labels, period_type) }}
+      {{ year_links(years, shown_year, 'show_summaries', period_type=period_type) }}
       {% if not headings %}
       <p class="info">Aucun résumé n'est choisi. <a href="{{ url_for('show_summary_choices') }}">Choisissez-en</a> pour les voir ici.</p>
       {% endif %}
-      {% if not rows %}
+      {% if years and not rows %}
+      <p class="info">Aucune journée n'est enregistrée en {{ shown_year }}.</p>
+      {% elif not rows %}
       <p class="info">Aucune journée n'est enregistrée. <a href="{{ url_for('choose_day') }}">Saisissez-en une</a> ou <a href="{{ url_for('show_import') }}">importez un tableur</a>.</p>
       {% endif %}
       {% if headings and rows %}
@@ -42,7 +45,7 @@
           <tr>
             <th scope="row" class="period">{{ row.name }}{% if row.is_incomplete %} <small class="warning">(incomplète)</small>{% endif %}{% if row.days %} <small class="days">{{ row.days }}</small>{% endif %}</th>
             {% for cell in row.cells %}
-            <td>{{ cell }}</td>
+            <td{% if cell.shade %} class="{{ cell.shade }}"{% endif %}>{{ cell.text }}</td>
             {% endfor %}
           </tr>
           {% endfor %}

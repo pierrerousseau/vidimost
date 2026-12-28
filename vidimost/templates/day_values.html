@@ -1,17 +1,11 @@
 {% extends "base.html" %}
-{% from "views.html" import view_links %}
+{% from "views.html" import view_links, year_links %}
 {% set menu_entry = "summaries" %}
 {% block title %}Résumés{% endblock %}
 {% block content %}
       <h1>Résumés</h1>
       {{ view_links(period_type_labels, "day") }}
-      {% if years %}
-      <nav aria-label="Année affichée">
-        {% for year in years %}
-        <a href="{{ url_for('show_day_values', year=year) }}"{% if year == shown_year %} aria-current="page"{% endif %}>{{ year }}</a>
-        {% endfor %}
-      </nav>
-      {% endif %}
+      {{ year_links(years, shown_year, 'show_day_values') }}
       {% if not headings %}
       <p class="info">Aucune mesure de type nombre n'existe. <a href="{{ url_for('show_measures') }}">Créez-en une</a>.</p>
       {% endif %}
@@ -42,7 +36,7 @@
           <tr>
             <th scope="row" class="period"><a href="{{ url_for('show_day', day_text=row.day) }}">{{ row.day }}</a> <small>{{ row.weekday }}</small></th>
             {% for cell in row.cells %}
-            <td>{{ cell }}</td>
+            <td{% if cell.shade %} class="{{ cell.shade }}"{% endif %}>{{ cell.text }}</td>
             {% endfor %}
           </tr>
           {% endfor %}

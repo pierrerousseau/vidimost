@@ -77,7 +77,7 @@ def test_create_database_marks_file_and_keeps_it_private(tmp_path: Path) -> None
     assert read_mode(path) == 0o600
     with closing(sqlite3.connect(path)) as connection:
         assert read_rows(connection, "PRAGMA application_id") == [(0x56494449,)]
-        assert read_rows(connection, "PRAGMA user_version") == [(2,)]
+        assert read_rows(connection, "PRAGMA user_version") == [(3,)]
 
 
 @pytest.fixture
@@ -210,7 +210,7 @@ def test_copy_database_keeps_everything_and_stays_private(filled_path: Path) -> 
     # Contrôle la marque et le numéro de version, absents de `dump`.
     check_database(copy_path)
     with closing(connect(copy_path)) as connection:
-        assert read_version(connection) == 2
+        assert read_version(connection) == 3
     assert read_mode(copy_path) == 0o600
     assert filled_path.read_bytes() == before
 
@@ -496,17 +496,25 @@ def read_first_version_rows(connection: sqlite3.Connection) -> list[list[object]
     ]
 
 
+def create_old_database(
+    path: Path, version: int, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Crée la base avec les seules migrations que connaissait cette version."""
+    old_folder = path.with_name(f"version-{version}")
+    old_folder.mkdir()
+    for migration in sorted(database.MIGRATIONS_FOLDER.glob("*.sql"))[:version]:
+        script = migration.read_text("utf-8")
+        _ = (old_folder / migration.name).write_text(script, "utf-8")
+    with monkeypatch.context() as patch:
+        patch.setattr(database, "MIGRATIONS_FOLDER", old_folder)
+        create_database(path)
+
+
 def test_first_version_is_updated_to_documented_schema_without_loss(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    first_folder = tmp_path / "version-1"
-    first_folder.mkdir()
-    first_script = (database.MIGRATIONS_FOLDER / "0001_initial.sql").read_text("utf-8")
-    _ = (first_folder / "0001_initial.sql").write_text(first_script, "utf-8")
     path = tmp_path / "essai.db"
-    with monkeypatch.context() as patch:
-        patch.setattr(database, "MIGRATIONS_FOLDER", first_folder)
-        create_database(path)
+    create_old_database(path, 1, monkeypatch)
     with closing(connect(path)) as connection:
         _ = connection.executescript(FIRST_VERSION_ROWS)
     with closing(sqlite3.connect(path)) as connection:
@@ -527,6 +535,34 @@ def test_first_version_is_updated_to_documented_schema_without_loss(
             "SELECT DISTINCT low_color, middle_color, high_color,"
             + " low_threshold, middle_threshold, high_threshold FROM measure",
         ) == [(None,) * 6]
+
+
+def test_second_version_keeps_its_colors_and_accepts_gray(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    path = tmp_path / "essai.db"
+    create_old_database(path, 2, monkeypatch)
+    with closing(connect(path)) as connection:
+        _ = connection.executescript(
+            f"""
+            {FIRST_VERSION_ROWS}
+            UPDATE measure SET
+                low_color = 'red', high_color = 'blue', low_threshold = -1.5
+            WHERE id = 1;
+            """
+        )
+    assert update_database(path, TODAY) is not None
+    query = """
+        SELECT low_color, middle_color, high_color, low_threshold
+        FROM measure ORDER BY id
+    """
+    with closing(sqlite3.connect(path)) as connection:
+        assert read_version(connection) == 3
+        assert read_rows(connection, query) == [
+            ("red", None, "blue", -1.5),
+            (None, None, None, None),
+        ]
+        _ = connection.execute("UPDATE measure SET middle_color = 'gray' WHERE id = 1")
 
 
 def insert_measure(connection: sqlite3.Connection, settings: dict[str, object]) -> None:
@@ -551,6 +587,7 @@ TEXT: dict[str, object] = {"value_type": "text"}
         {"low_threshold": 0, "high_threshold": 1},
         {"middle_threshold": 0},
         {"high_color": "blue", "low_threshold": 3},
+        {"low_color": "gray", "middle_color": "gray", "high_color": "gray"},
     ],
 )
 def test_measure_accepts_any_part_of_color_settings(

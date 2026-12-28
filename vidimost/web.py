@@ -1,7 +1,7 @@
 """Pages de Vidimost."""
 
 import sqlite3
-from collections.abc import Callable, Collection, Mapping
+from collections.abc import Callable, Collection, Mapping, Sequence
 from contextlib import closing
 from datetime import date, timedelta
 from functools import partial
@@ -30,10 +30,13 @@ from vidimost.chart import (
 from vidimost.database import connect
 from vidimost.day_table import make_day_headings, make_day_rows
 from vidimost.display import (
+    COLOR_LABELS,
+    COLOR_POSITION_LABELS,
     PERIOD_TYPE_LABELS,
     RESULT_LABELS,
     SUMMARY_TYPE_LABELS,
     VALUE_TYPE_LABELS,
+    find_period_end,
     format_day,
     format_value,
     label_measures,
@@ -53,20 +56,25 @@ from vidimost.evolution import (
 )
 from vidimost.forms import (
     BLANK_MEASURE,
+    ColorInput,
     DayInput,
     MeasureInput,
     SummaryInput,
+    check_color_inputs,
     check_date_range,
     check_day,
     check_day_input,
     check_measure,
     check_name,
     check_summary_inputs,
+    make_color_input,
     make_summary_input,
+    parse_color_inputs,
     parse_day,
     parse_day_input,
     parse_measure,
     parse_summary_inputs,
+    read_color_inputs,
     read_day_input,
     read_measure_input,
     read_summary_inputs,
@@ -76,10 +84,14 @@ from vidimost.importer import ImportReport, import_history
 from vidimost.repository import (
     Measure,
     NameTakenError,
+    PeriodResults,
     PeriodType,
     SummaryType,
     create_group,
     create_measure,
+    list_change_ranges,
+    list_color_choices,
+    list_colored_values,
     list_days,
     list_groups,
     list_measure_values,
@@ -90,11 +102,18 @@ from vidimost.repository import (
     list_tracked_measures,
     list_year_values,
     read_daily_entry,
+    update_color_choices,
     update_daily_entry,
     update_summary_choices,
 )
+from vidimost.shades import Scale, make_value_scale
 from vidimost.spreadsheet import read_sheets
-from vidimost.summary_table import make_headings, make_rows
+from vidimost.summary_table import (
+    SummaryShading,
+    make_change_scales,
+    make_headings,
+    make_rows,
+)
 
 # Seuls noms d'hôte acceptés. Un site malveillant peut faire pointer son propre
 # nom vers cette machine : sans ce contrôle, il pourrait lire les données.
@@ -175,17 +194,21 @@ def submit_measure(database_path: Path) -> Response | tuple[str, HTTPStatus]:
     return page, HTTPStatus.UNPROCESSABLE_ENTITY
 
 
+def list_number_measures(connection: sqlite3.Connection) -> list[Measure]:
+    return [
+        measure
+        for measure in list_measures(connection)
+        if measure["value_type"] == "number"
+    ]
+
+
 def render_summary_choices(
     connection: sqlite3.Connection,
     inputs: Mapping[int, SummaryInput] | None = None,
     errors: Mapping[int, str] | None = None,
 ) -> str:
     groups = list_groups(connection)
-    measures = [
-        measure
-        for measure in list_measures(connection)
-        if measure["value_type"] == "number"
-    ]
+    measures = list_number_measures(connection)
     saved_inputs = {
         id: make_summary_input(choice)
         for id, choice in list_summary_choices(connection).items()
@@ -222,24 +245,111 @@ def submit_summary_choices(database_path: Path) -> Response | tuple[str, HTTPSta
     return redirect(url_for("show_summary_choices", saved=1), HTTPStatus.SEE_OTHER)
 
 
-def show_summaries(
-    database_path: Path, read_today: Callable[[], date], period_type: PeriodType
+def render_color_choices(
+    connection: sqlite3.Connection,
+    inputs: Mapping[int, ColorInput] | None = None,
+    errors: Mapping[str, str] | None = None,
 ) -> str:
+    groups = list_groups(connection)
+    measures = list_number_measures(connection)
+    saved_inputs = {
+        id: make_color_input(choice)
+        for id, choice in list_color_choices(connection).items()
+    }
+    return render_template(
+        "color_choices.html",
+        groups=groups,
+        measures=measures,
+        measure_labels=label_measures(groups, measures),
+        position_labels=COLOR_POSITION_LABELS,
+        color_labels=COLOR_LABELS,
+        # Une mesure créée depuis l'ouverture de la page garde ses couleurs.
+        choices=saved_inputs | dict(inputs or {}),
+        errors=errors or {},
+        # Ajouté à l'adresse par `submit_color_choices`.
+        is_saved="saved" in request.args,
+    )
+
+
+def show_color_choices(database_path: Path) -> str:
     with closing(connect(database_path)) as connection:
+        return render_color_choices(connection)
+
+
+def submit_color_choices(database_path: Path) -> Response | tuple[str, HTTPStatus]:
+    with closing(connect(database_path)) as connection:
+        measures = list_number_measures(connection)
+        inputs = read_color_inputs(request.form, measures)
+        labels = label_measures(list_groups(connection), measures)
+        errors = check_color_inputs(inputs, labels)
+        if errors:
+            page = render_color_choices(connection, inputs, errors)
+            return page, HTTPStatus.UNPROCESSABLE_ENTITY
+        update_color_choices(connection, parse_color_inputs(inputs))
+    return redirect(url_for("show_color_choices", saved=1), HTTPStatus.SEE_OTHER)
+
+
+def list_week_years(mondays: Sequence[date]) -> list[int]:
+    """Rend chaque année ISO une fois, dans l'ordre des semaines."""
+    return list(dict.fromkeys(monday.isocalendar().year for monday in mondays))
+
+
+def list_shown_results(
+    connection: sqlite3.Connection, period_type: PeriodType, periods: Sequence[date]
+) -> dict[tuple[date, int], PeriodResults]:
+    """Ne calcule que les résultats affichés. La période la plus récente est en tête."""
+    if not periods:
+        return {}
+    last_day = find_period_end(period_type, periods[0])
+    return list_period_results(connection, period_type, periods[-1], last_day)
+
+
+def list_value_scales(connection: sqlite3.Connection) -> dict[int, Scale]:
+    """Se sert de tout l'historique, pour qu'un nombre ait la même nuance partout."""
+    return {
+        id: make_value_scale(values)
+        for id, values in list_colored_values(connection).items()
+    }
+
+
+def read_summary_shading(
+    connection: sqlite3.Connection, measures: Sequence[Measure]
+) -> SummaryShading:
+    return {
+        "colors": list_color_choices(connection),
+        "value_scales": list_value_scales(connection),
+        "change_scales": make_change_scales(list_change_ranges(connection), measures),
+    }
+
+
+def show_summaries(
+    database_path: Path,
+    read_today: Callable[[], date],
+    period_type: PeriodType,
+    year: int | None = None,
+) -> str:
+    """Limite les semaines à une année, car toutes feraient une page trop lente."""
+    with closing(connect(database_path)) as connection:
+        measures = list_measures(connection)
         headings = make_headings(
-            list_groups(connection),
-            list_measures(connection),
-            list_summary_choices(connection),
+            list_groups(connection), measures, list_summary_choices(connection)
         )
         periods = list_periods(connection, period_type)
-        results = list_period_results(connection, period_type)
+        years = list_week_years(periods) if period_type == "week" else []
+        shown_year = years[0] if year is None and years else year
+        if period_type == "week":
+            periods = [day for day in periods if day.isocalendar().year == shown_year]
+        results = list_shown_results(connection, period_type, periods)
+        shading = read_summary_shading(connection, measures)
     return render_template(
         "summaries.html",
         period_type=period_type,
         period_type_labels=PERIOD_TYPE_LABELS,
+        years=years,
+        shown_year=shown_year,
         result_labels=RESULT_LABELS,
         headings=headings,
-        rows=make_rows(period_type, periods, headings, results, read_today()),
+        rows=make_rows(period_type, periods, headings, results, shading, read_today()),
     )
 
 
@@ -251,13 +361,19 @@ def show_day_values(database_path: Path, year: int | None = None) -> str:
         shown_year = years[0] if year is None and years else year
         # Écarte aussi une année que Python ne sait pas représenter, comme 0.
         days = list_year_values(connection, shown_year) if shown_year in years else {}
+        rows = make_day_rows(
+            headings,
+            days,
+            list_value_scales(connection),
+            list_color_choices(connection),
+        )
     return render_template(
         "day_values.html",
         period_type_labels=PERIOD_TYPE_LABELS,
         years=years,
         shown_year=shown_year,
         headings=headings,
-        rows=make_day_rows(headings, days),
+        rows=rows,
     )
 
 
@@ -319,9 +435,7 @@ def show_evolution(
     today = read_today()
     with closing(connect(database_path)) as connection:
         measures = {
-            measure["id"]: measure
-            for measure in list_measures(connection)
-            if measure["value_type"] == "number"
+            measure["id"]: measure for measure in list_number_measures(connection)
         }
         if not measures:
             return render_template("evolution.html", measure=None), HTTPStatus.OK
@@ -504,11 +618,29 @@ def create_app(
         methods=["POST"],
     )
     app.add_url_rule(
-        "/summaries/<any(week, month, year):period_type>",
-        "show_summaries",
-        partial(show_summaries, database_path, read_today),
+        "/color-choices",
+        "show_color_choices",
+        partial(show_color_choices, database_path),
+    )
+    app.add_url_rule(
+        "/color-choices",
+        "submit_color_choices",
+        partial(submit_color_choices, database_path),
+        methods=["POST"],
     )
     # Flask exige la même fonction pour les deux adresses d'une page.
+    show_periods = partial(show_summaries, database_path, read_today)
+    app.add_url_rule(
+        "/summaries/<any(week, month, year):period_type>",
+        "show_summaries",
+        show_periods,
+    )
+    app.add_url_rule(
+        "/summaries/week/<int:year>",
+        "show_summaries",
+        show_periods,
+        defaults={"period_type": "week"},
+    )
     show_values = partial(show_day_values, database_path)
     app.add_url_rule("/summaries/day", "show_day_values", show_values)
     app.add_url_rule("/summaries/day/<int:year>", "show_day_values", show_values)

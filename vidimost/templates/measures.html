@@ -5,6 +5,7 @@
 {% block content %}
       <h1>Mesures</h1>
       <p><a href="{{ url_for('show_summary_choices') }}">Choix des résumés</a></p>
+      <p><a href="{{ url_for('show_color_choices') }}">Choix des couleurs</a></p>
       <form method="post" action="{{ url_for('submit_group') }}">
         <h2>Ajouter un groupe</h2>
         {{ text_field("group-name", "name", "Nom du groupe", group_name, group_error) }}

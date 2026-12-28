@@ -1,0 +1,59 @@
+{% extends "base.html" %}
+{% set menu_entry = "measures" %}
+{% from "fields.html" import error_attributes, error_message %}
+{% block title %}Choix des couleurs{% endblock %}
+{% block content %}
+      <h1>Choix des couleurs</h1>
+      {% if is_saved %}
+      <p role="status">Choix enregistrés.</p>
+      {% endif %}
+      {% if errors %}
+      <p role="alert">Rien n'a été enregistré : corrigez les couleurs signalées ci-dessous.</p>
+      {% endif %}
+      {% if measures %}
+      <form id="color-form" method="post" action="{{ url_for('submit_color_choices') }}" autocomplete="off"{% if errors %} data-unsaved{% elif is_saved %} data-saved{% endif %}>
+      <table>
+        <thead>
+          <tr>
+            <th scope="col">Mesure</th>
+            {% for label in position_labels.values() %}
+            <th scope="col">{{ label | capitalize }}</th>
+            {% endfor %}
+          </tr>
+        </thead>
+        {% for group in groups %}
+        {% for measure in measures if measure.group_id == group.id %}
+        {% if loop.first %}
+        <tbody>
+          <tr>
+            <th scope="rowgroup" colspan="{{ position_labels | length + 1 }}">{{ group.name }}</th>
+          </tr>
+        {% endif %}
+          <tr>
+            <th scope="row">{{ measure.name }}</th>
+            {% for position, position_label in position_labels.items() %}
+            {% set field = "%s-%d" % (position, measure.id) %}
+            <td>
+              <select id="{{ field }}" name="{{ field }}" aria-label="{{ measure_labels[measure.id] }} : {{ position_label }}"{{ error_attributes(field, errors[field]) }}>
+                <option value="">blanc</option>
+                {% for color, color_label in color_labels.items() %}
+                <option value="{{ color }}"{% if color == choices[measure.id][position] %} selected{% endif %}>{{ color_label }}</option>
+                {% endfor %}
+              </select>
+              {{ error_message(field, errors[field]) }}
+            </td>
+            {% endfor %}
+          </tr>
+        {% if loop.last %}
+        </tbody>
+        {% endif %}
+        {% endfor %}
+        {% endfor %}
+      </table>
+      <button>Enregistrer</button>
+      </form>
+      <script src="{{ url_for('static', filename='unsaved_changes.js') }}"></script>
+      {% else %}
+      <p class="info">Aucune mesure de type nombre n'existe. <a href="{{ url_for('show_measures') }}">Créez-en une</a> pour pouvoir choisir ses couleurs.</p>
+      {% endif %}
+{% endblock %}

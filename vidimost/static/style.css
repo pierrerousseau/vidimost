@@ -113,6 +113,10 @@ select {
 td select {
   width: 14rem;
 }
+/* Trois listes par ligne, aux noms courts : le tableau tient dans une fenêtre étroite. */
+#color-form select {
+  width: auto;
+}
 textarea {
   width: 40rem;
 }
@@ -251,6 +255,72 @@ main:has(.summary-table) {
   background: var(--page);
   text-align: right;
 }
+/* Couleurs des valeurs hautes et basses. Les classes d'une case, données par shades.py,
+   disent sa couleur au milieu, sa couleur à l'extrême et la part de cette dernière. Une
+   couleur absente est blanche, donc celle de la page. */
+.summary-table td[class] {
+  background: color-mix(
+    in srgb,
+    var(--extreme-color, var(--page)) var(--extreme-share, 0%),
+    var(--middle-color, var(--page))
+  );
+}
+.middle-red {
+  --middle-color: #eecac6;
+}
+.middle-orange {
+  --middle-color: #f2d8bb;
+}
+.middle-yellow {
+  --middle-color: #f1e7b7;
+}
+.middle-green {
+  --middle-color: #c8e0c6;
+}
+.middle-blue {
+  --middle-color: #c7d9ea;
+}
+.middle-gray {
+  --middle-color: #d9d9d8;
+}
+.extreme-red {
+  --extreme-color: #e2938c;
+}
+.extreme-orange {
+  --extreme-color: #ecb273;
+}
+.extreme-yellow {
+  --extreme-color: #e9d36a;
+}
+.extreme-green {
+  --extreme-color: #8fc48c;
+}
+.extreme-blue {
+  --extreme-color: #8db4db;
+}
+.extreme-gray {
+  --extreme-color: #b5b5b3;
+}
+.shade-1 { --extreme-share: 5%; }
+.shade-2 { --extreme-share: 10%; }
+.shade-3 { --extreme-share: 15%; }
+.shade-4 { --extreme-share: 20%; }
+.shade-5 { --extreme-share: 25%; }
+.shade-6 { --extreme-share: 30%; }
+.shade-7 { --extreme-share: 35%; }
+.shade-8 { --extreme-share: 40%; }
+.shade-9 { --extreme-share: 45%; }
+.shade-10 { --extreme-share: 50%; }
+.shade-11 { --extreme-share: 55%; }
+.shade-12 { --extreme-share: 60%; }
+.shade-13 { --extreme-share: 65%; }
+.shade-14 { --extreme-share: 70%; }
+.shade-15 { --extreme-share: 75%; }
+.shade-16 { --extreme-share: 80%; }
+.shade-17 { --extreme-share: 85%; }
+.shade-18 { --extreme-share: 90%; }
+.shade-19 { --extreme-share: 95%; }
+.shade-20 { --extreme-share: 100%; }
 /* La ligne et la colonne sous la souris sont entourées par des ombres intérieures, qui
    ne changent ni le fond ni la taille des cases. Une case peut porter les deux contours,
    et leurs extrémités. « 0 0 » est une ombre invisible. */

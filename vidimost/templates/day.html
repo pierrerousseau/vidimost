@@ -24,7 +24,7 @@
       <p role="alert">Rien n'a été enregistré : corrigez les valeurs signalées ci-dessous.</p>
       {% endif %}
       {% if measures %}
-      <form id="day-form" method="post" action="{{ url_for('submit_day', day_text=day) }}" autocomplete="off"{% if errors %} data-unsaved{% endif %}>
+      <form id="day-form" method="post" action="{{ url_for('submit_day', day_text=day) }}" autocomplete="off"{% if errors %} data-unsaved{% elif is_saved %} data-saved{% endif %}>
       {% for group in groups %}
       {% for measure in measures if measure.group_id == group.id %}
       {% if loop.first %}
@@ -47,6 +47,7 @@
       <button>Enregistrer</button>
       </form>
       <script src="{{ url_for('static', filename='day.js') }}"></script>
+      <script src="{{ url_for('static', filename='unsaved_changes.js') }}"></script>
       {% else %}
       <p class="info">Aucune mesure n'est suivie. <a href="{{ url_for('show_measures') }}">Créez-en une</a> pour pouvoir saisir une journée.</p>
       {% endif %}

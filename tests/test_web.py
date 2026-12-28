@@ -11,9 +11,11 @@ from werkzeug.test import TestResponse
 from tests.ods import Value, make_ods
 from vidimost.database import connect
 from vidimost.repository import (
+    ColorChoice,
     DailyEntry,
     SummaryChoice,
     create_group,
+    list_color_choices,
     list_days,
     list_groups,
     list_summary_choices,
@@ -91,8 +93,9 @@ def test_measures_shows_groups_and_settings_in_order(
 @pytest.mark.parametrize(
     "page",
     [
-        *("/measures", "/summary-choices", "/summaries/week", "/import"),
-        *("/summaries/day", "/evolution", "/days/2026-03-14", "/days/2026-02-30"),
+        *("/measures", "/summary-choices", "/color-choices", "/import"),
+        *("/summaries/week", "/summaries/day", "/evolution"),
+        *("/days/2026-03-14", "/days/2026-02-30"),
     ],
 )
 def test_pages_reference_no_other_server(client: FlaskClient, page: str) -> None:
@@ -128,6 +131,7 @@ def read_menu(html: str) -> tuple[list[tuple[str, str]], list[str]]:
         ("/evolution", "Évolution"),
         ("/measures", "Mesures"),
         ("/summary-choices", "Mesures"),
+        ("/color-choices", "Mesures"),
         ("/import", "Importer"),
     ],
 )
@@ -153,7 +157,8 @@ def test_refused_forms_keep_the_menu(filled_client: FlaskClient) -> None:
 
 
 def test_empty_pages_show_an_information(client: FlaskClient) -> None:
-    for page in ["/days/2026-03-15", "/summary-choices", "/measures"]:
+    pages = ["/days/2026-03-15", "/summary-choices", "/color-choices", "/measures"]
+    for page in pages:
         assert client.get(page).text.count('<p class="info">Aucun') == 1
     # Ni résumé choisi, ni journée enregistrée.
     assert client.get("/summaries/week").text.count('<p class="info">Aucun') == 2
@@ -692,22 +697,24 @@ def read_options(html: str) -> list[str]:
     return [f"*{name}" if selected else name for selected, name in options]
 
 
-def read_weights(html: str) -> dict[str, list[str]]:
+def read_lists(html: str) -> dict[str, list[str]]:
     lists: list[tuple[str, str]] = re.findall(
         r'<select [^>]*aria-label="(.*?)">(.*?)</select>', html, re.DOTALL
     )
     return {label: read_options(options) for label, options in lists}
 
 
-def test_measures_leads_to_summary_choices(client: FlaskClient) -> None:
-    link = '<a href="/summary-choices">Choix des résumés</a>'
-    assert link in client.get("/measures").text
+def test_measures_leads_to_the_choices(client: FlaskClient) -> None:
+    html = client.get("/measures").text
+    assert '<a href="/summary-choices">Choix des résumés</a>' in html
+    assert '<a href="/color-choices">Choix des couleurs</a>' in html
 
 
-def test_summary_choices_shows_number_measures_in_order(
-    summary_client: FlaskClient,
+@pytest.mark.parametrize("page", ["/summary-choices", "/color-choices"])
+def test_choices_show_number_measures_in_order(
+    summary_client: FlaskClient, page: str
 ) -> None:
-    response = summary_client.get("/summary-choices")
+    response = summary_client.get(page)
     assert response.status_code == 200
     # « jeux » n'a aucune mesure, et « ciel » est un texte. « pluie », dans le groupe
     # « météo », n'est plus suivie.
@@ -738,7 +745,7 @@ def test_weights_name_their_group_and_leave_out_the_measure_itself(
     pas, rain = "sport – &lt;b&gt;pas&lt;/b&gt;", "sport – pluie"
     temperature, old_rain = "météo – température", "météo – pluie"
     suffix = " : moyenne pondérée par"
-    assert read_weights(summary_client.get("/summary-choices").text) == {
+    assert read_lists(summary_client.get("/summary-choices").text) == {
         pas + suffix: ["aucune", rain, temperature, old_rain],
         rain + suffix: ["aucune", pas, temperature, old_rain],
         temperature + suffix: ["aucune", pas, rain, "*" + old_rain],
@@ -746,20 +753,21 @@ def test_weights_name_their_group_and_leave_out_the_measure_itself(
     }
 
 
-def test_summary_choices_invites_to_create_a_number_measure(
-    client: FlaskClient, database_path: Path
+@pytest.mark.parametrize("page", ["/summary-choices", "/color-choices"])
+def test_choices_invite_to_create_a_number_measure(
+    client: FlaskClient, database_path: Path, page: str
 ) -> None:
     with closing(connect(database_path)) as connection:
         create_group(connection, "météo")
     fields = {"group_id": "1", "name": "ciel", "value_type": "text"}
     assert submit(client, "/measures", **fields).status_code == 303
-    html = client.get("/summary-choices").text
+    html = client.get(page).text
     assert "Aucune mesure de type nombre n'existe." in html
     assert '<a href="/measures">Créez-en une</a>' in html
     assert "<table>" not in html
 
 
-SUMMARIES_SAVED = "Choix enregistrés."
+CHOICES_SAVED = "Choix enregistrés."
 
 
 def read_choices(database_path: Path) -> dict[int, SummaryChoice]:
@@ -770,7 +778,7 @@ def read_choices(database_path: Path) -> dict[int, SummaryChoice]:
 def test_submit_summary_choices_saves_the_whole_table(
     summary_client: FlaskClient, database_path: Path
 ) -> None:
-    assert SUMMARIES_SAVED not in summary_client.get("/summary-choices").text
+    assert CHOICES_SAVED not in summary_client.get("/summary-choices").text
     fields = {
         # « température » perd ses résumés et son poids, « pas » en reçoit.
         **{"mean-3": "on", "change-3": "on", "weight-3": "10"},
@@ -789,7 +797,7 @@ def test_submit_summary_choices_saves_the_whole_table(
     }
     assert read_choices(database_path) == expected
     html = summary_client.get("/summary-choices?saved=1").text
-    assert SUMMARIES_SAVED in html
+    assert CHOICES_SAVED in html
     assert [label for label, is_checked in read_checkboxes(html) if is_checked] == [
         "sport – &lt;b&gt;pas&lt;/b&gt; : moyenne",
         "sport – &lt;b&gt;pas&lt;/b&gt; : progression",
@@ -809,7 +817,7 @@ def test_submit_summary_choices_explains_refusal_and_keeps_input(
     response = submit(summary_client, "/summary-choices", **fields)
     assert response.status_code == 422
     assert "Rien n'a été enregistré" in response.text
-    assert SUMMARIES_SAVED not in response.text
+    assert CHOICES_SAVED not in response.text
     message = (
         "« météo – température » : la mesure choisie comme poids est de type texte."
     )
@@ -863,6 +871,127 @@ def test_each_column_has_its_button(summary_client: FlaskClient) -> None:
     assert buttons == ["mean", "min", "max", "change"]
     assert '<script src="/static/summary_choices.js"></script>' in html
     assert summary_client.get("/static/summary_choices.js").status_code == 200
+
+
+@pytest.mark.parametrize(
+    "url", ["/days/2026-03-14", "/summary-choices", "/color-choices"]
+)
+def test_page_warns_before_losing_changes(
+    summary_client: FlaskClient, url: str
+) -> None:
+    page = summary_client.get(url).text
+    # Le script cherche le formulaire à son chargement, et n'en surveille qu'un.
+    form, script = (
+        page.index('method="post"'),
+        page.index("/static/unsaved_changes.js"),
+    )
+    assert form < script
+    assert page.count('method="post"') == 1
+    assert "data-saved" not in page
+    assert " data-saved>" in summary_client.get(f"{url}?saved=1").text
+    assert summary_client.get("/static/unsaved_changes.js").status_code == 200
+
+
+def read_colors(database_path: Path) -> dict[int, ColorChoice]:
+    with closing(connect(database_path)) as connection:
+        return list_color_choices(connection)
+
+
+def make_color_fields(id: int, low: str, middle: str, high: str) -> dict[str, str]:
+    return {f"low_color-{id}": low, f"middle_color-{id}": middle} | {
+        f"high_color-{id}": high
+    }
+
+
+def test_colors_are_white_at_first(summary_client: FlaskClient) -> None:
+    lists = read_lists(summary_client.get("/color-choices").text)
+    assert list(lists)[:3] == [
+        "sport – &lt;b&gt;pas&lt;/b&gt; : valeurs basses",
+        "sport – &lt;b&gt;pas&lt;/b&gt; : milieu",
+        "sport – &lt;b&gt;pas&lt;/b&gt; : valeurs hautes",
+    ]
+    # Sans choix retenu, le navigateur montre le premier.
+    colors = ["blanc", "rouge", "orange", "jaune", "vert", "bleu", "gris"]
+    assert list(lists.values()) == [colors] * 12
+
+
+def test_submit_color_choices_saves_the_whole_table(
+    summary_client: FlaskClient, database_path: Path
+) -> None:
+    page = "/color-choices"
+    assert CHOICES_SAVED not in summary_client.get(page).text
+    before = read_colors(database_path)
+    fields = make_color_fields(1, "red", "", "green") | make_color_fields(
+        3, "", "blue", "yellow"
+    )
+    response = submit(summary_client, page, **fields)
+    assert (response.status_code, response.location) == (303, f"{page}?saved=1")
+    # Les autres mesures, comme celle qui serait créée entre-temps, ne changent pas.
+    changes: dict[int, ColorChoice] = {
+        1: {"low_color": "red", "middle_color": None, "high_color": "green"},
+        3: {"low_color": None, "middle_color": "blue", "high_color": "yellow"},
+    }
+    assert read_colors(database_path) == before | changes
+    html = summary_client.get(f"{page}?saved=1").text
+    assert CHOICES_SAVED in html
+    chosen = {
+        label: option[1:]
+        for label, options in read_lists(html).items()
+        for option in options
+        if option.startswith("*")
+    }
+    assert chosen == {
+        "sport – &lt;b&gt;pas&lt;/b&gt; : milieu": "bleu",
+        "sport – &lt;b&gt;pas&lt;/b&gt; : valeurs hautes": "jaune",
+        "météo – température : valeurs basses": "rouge",
+        "météo – température : valeurs hautes": "vert",
+    }
+
+
+def test_submit_color_choices_explains_refusal_and_keeps_input(
+    summary_client: FlaskClient, database_path: Path
+) -> None:
+    before = read_colors(database_path)
+    fields = make_color_fields(1, "red", "violet", "") | make_color_fields(
+        3, "", "", "blue"
+    )
+    response = submit(summary_client, "/color-choices", **fields)
+    assert response.status_code == 422
+    assert "Rien n'a été enregistré" in response.text
+    assert CHOICES_SAVED not in response.text
+    assert " data-unsaved>" in response.text
+    message = (
+        "« météo – température », milieu : la couleur « violet » n&#39;existe pas."
+    )
+    assert f'<p id="middle_color-1-error" role="alert">{message}</p>' in response.text
+    assert response.text.count('aria-invalid="true"') == 1
+    assert re.findall(r'<option value="(\w+)" selected>', response.text) == [
+        "blue",
+        "red",
+    ]
+    assert read_colors(database_path) == before
+
+
+def test_submit_color_choices_refuses_an_incomplete_measure(
+    summary_client: FlaskClient, database_path: Path
+) -> None:
+    before = read_colors(database_path)
+    response = submit(summary_client, "/color-choices", **{"low_color-1": "red"})
+    assert response.status_code == 400
+    assert read_colors(database_path) == before
+
+
+def test_submit_color_choices_refuses_other_sites(
+    summary_client: FlaskClient, database_path: Path
+) -> None:
+    before = read_colors(database_path)
+    response = summary_client.post(
+        "/color-choices",
+        data=make_color_fields(1, "red", "", ""),
+        headers={"Origin": "https://example.com"},
+    )
+    assert response.status_code == 403
+    assert read_colors(database_path) == before
 
 
 @pytest.fixture
@@ -944,13 +1073,23 @@ def test_summaries_highlight_only_the_incomplete_period(
     assert html.count('<small class="warning">(incomplète)</small>') == 1
 
 
-def test_summaries_show_weeks_latest_first(results_client: FlaskClient) -> None:
-    none = "–"
-    assert read_rows(results_client.get("/summaries/week").text) == [
+def test_summaries_open_on_the_weeks_of_the_latest_year(
+    results_client: FlaskClient,
+) -> None:
+    html = results_client.get("/summaries/week").text
+    assert html == results_client.get("/summaries/week/2026").text
+    # La progression part de la dernière valeur de 2025, qui n'est pas affichée.
+    assert read_rows(html) == [
         [
             "2026-S11 (incomplète) du 9 au 15 mars 2026",
-            *("0,0", "-1230,0", "13", "13", none, none),
-        ],
+            *("0,0", "-1230,0", "13", "13", "–", "–"),
+        ]
+    ]
+
+
+def test_summaries_show_weeks_latest_first(results_client: FlaskClient) -> None:
+    none = "–"
+    assert read_rows(results_client.get("/summaries/week/2025").text) == [
         # Cette semaine n'a qu'un commentaire.
         ["2025-S24 du 9 au 15 juin 2025", *[none] * 6],
         [
@@ -989,12 +1128,36 @@ def test_summaries_show_months_and_years(
     assert [row[:3] for row in rows] == expected
 
 
+def test_summaries_lead_to_the_weeks_of_each_year(results_client: FlaskClient) -> None:
+    # Le 30 décembre 2024 est dans la semaine 2025-S01 : 2024 n'a aucune semaine.
+    html = results_client.get("/summaries/week/2025").text
+    assert read_years(html, "week") == [("2026", ""), ("2025", ' aria-current="page"')]
+    for view in ("month", "year"):
+        html = results_client.get(f"/summaries/{view}").text
+        assert "Année affichée" not in html
+
+
+@pytest.mark.parametrize("year", ["2024", "0", "10000"])
+def test_summaries_of_a_year_without_any_week(
+    results_client: FlaskClient, year: str
+) -> None:
+    html = results_client.get(f"/summaries/week/{year}").text
+    assert f"Aucune journée n'est enregistrée en {year}." in html
+    assert [current for _, current in read_years(html, "week")] == ["", ""]
+    assert "<table" not in html
+
+
+@pytest.mark.parametrize("url", ["week/hier", "month/2025", "year/2025"])
+def test_only_weeks_are_shown_by_year(client: FlaskClient, url: str) -> None:
+    assert client.get(f"/summaries/{url}").status_code == 404
+
+
 def test_summaries_follow_corrections_and_choices(results_client: FlaskClient) -> None:
     fields = {"measure-3": "1000", "measure-1": "-3"}
     assert submit(results_client, "/days/2025-01-05", **fields).status_code == 303
     choices = {"weight-3": "", "min-3": "on", "max-3": "on", "weight-1": ""}
     assert submit(results_client, "/summary-choices", **choices).status_code == 303
-    rows = read_rows(results_client.get("/summaries/week").text)
+    rows = read_rows(results_client.get("/summaries/week/2025").text)
     # « pluie », absente du formulaire, garde sa progression.
     assert rows[-1][1:] == ["1000,0", "1200,0", "–"]
 
@@ -1067,10 +1230,10 @@ def test_day_values_follow_corrections(results_client: FlaskClient) -> None:
     assert html.count('<th scope="row"') == 1
 
 
-def read_years(html: str) -> list[tuple[str, str]]:
+def read_years(html: str, view: str = "day") -> list[tuple[str, str]]:
     """Rend l'adresse de chaque année proposée, et si elle est affichée."""
     return re.findall(
-        r'<a href="/summaries/day/(\d+)"( aria-current="page")?>\1</a>', html
+        rf'<a href="/summaries/{view}/(\d+)"( aria-current="page")?>\1</a>', html
     )
 
 
@@ -1129,6 +1292,84 @@ def test_day_values_say_what_is_missing(
     assert "Aucune mesure de type nombre n'existe." in html
     assert "Aucune journée" not in html
     assert "<table" not in html
+
+
+def read_shades(html: str) -> list[list[tuple[str, str]]]:
+    """Rend, ligne par ligne, le texte de chaque case et ses classes."""
+    body = html.partition("<tbody>")[2]
+    rows: list[str] = re.findall(r"<tr>(.*?)</tr>", body, re.DOTALL)
+    cells: list[list[tuple[str, str]]] = [
+        re.findall(r'<td(?: class="(.*?)")?>(.*?)</td>', row) for row in rows
+    ]
+    return [[(text, shade) for shade, text in row] for row in cells]
+
+
+def test_day_values_are_colored_by_the_whole_history(
+    results_client: FlaskClient,
+) -> None:
+    # « pas » vaut 0, 1200 et 1230 : l'échelle est la même chaque année.
+    colors = make_color_fields(3, "red", "blue", "green")
+    assert submit(results_client, "/color-choices", **colors).status_code == 303
+    first, last = (
+        "middle-blue extreme-red shade-20",
+        "middle-blue extreme-green shade-20",
+    )
+    white = [("–", "")]
+    shown = {
+        year: read_shades(results_client.get(f"/summaries/day/{year}").text)
+        for year in (2026, 2025, 2024)
+    }
+    assert shown == {
+        # Un zéro est coloré, au contraire d'une valeur absente.
+        2026: [[("0", first), *white, ("12,55", ""), *white]],
+        2025: [
+            [*white * 4],
+            [("1230", last), *white, ("-3", ""), ("2", "")],
+        ],
+        2024: [[("1200", "middle-blue"), *white * 3]],
+    }
+
+
+def test_summaries_share_their_shades(results_client: FlaskClient) -> None:
+    # « pas » affiche son minimum et sa progression, « température » n'a pas de couleur.
+    colors = make_color_fields(3, "red", "", "green")
+    assert submit(results_client, "/color-choices", **colors).status_code == 303
+    low, high = "extreme-red shade-20", "extreme-green shade-20"
+    shown = {
+        view: read_shades(results_client.get(f"/summaries/{view}").text)
+        for view in ("week/2026", "week/2025", "month", "year")
+    }
+    assert {view: [row[:2] for row in rows] for view, rows in shown.items()} == {
+        "week/2026": [[("0,0", low), ("-1230,0", low)]],
+        # 1200 est la médiane.
+        "week/2025": [[("–", ""), ("–", "")], [("1200,0", ""), ("–", "")]],
+        # La plus forte hausse, 30, n'existe que par mois et par année.
+        "month": [
+            [("0,0", low), ("-1230,0", low)],
+            [("–", ""), ("–", "")],
+            [("1230,0", high), ("+30,0", high)],
+            [("1200,0", ""), ("–", "")],
+        ],
+        "year": [
+            [("0,0", low), ("-1230,0", low)],
+            [("1230,0", high), ("+30,0", high)],
+            [("1200,0", ""), ("–", "")],
+        ],
+    }
+    others = [cell for rows in shown.values() for row in rows for cell in row[2:]]
+    assert {shade for _, shade in others} == {""}
+
+
+def test_day_shades_follow_corrections(results_client: FlaskClient) -> None:
+    colors = make_color_fields(3, "", "", "green")
+    assert submit(results_client, "/color-choices", **colors).status_code == 303
+    page = "/summaries/day/2025"
+    before = ("1230", "extreme-green shade-20")
+    assert read_shades(results_client.get(page).text)[1][0] == before
+    # 1230 était la plus grande valeur, et devient la médiane.
+    fields = {"measure-3": "1300"}
+    assert submit(results_client, "/days/2026-03-14", **fields).status_code == 303
+    assert read_shades(results_client.get(page).text)[1][0] == ("1230", "")
 
 
 def test_day_values_need_a_day(filled_client: FlaskClient) -> None:

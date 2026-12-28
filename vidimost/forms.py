@@ -5,8 +5,14 @@ from collections.abc import Collection, Mapping, Sequence
 from datetime import date
 from typing import TypedDict
 
-from vidimost.display import SUMMARY_TYPE_LABELS
+from vidimost.display import (
+    COLOR_LABELS,
+    COLOR_POSITION_LABELS,
+    SUMMARY_TYPE_LABELS,
+)
 from vidimost.repository import (
+    Color,
+    ColorChoice,
     DailyEntryUpdate,
     Measure,
     NewMeasure,
@@ -50,6 +56,15 @@ class SummaryInput(TypedDict):
     summary_types: set[SimpleSummaryType]
     # Identifiant de la mesure qui sert de poids, ou texte vide pour « aucune ».
     weight_id: str
+
+
+class ColorInput(TypedDict):
+    """Ce qui est choisi pour une mesure, à réafficher tel quel après un refus."""
+
+    # Une couleur, ou un texte vide pour « blanc ».
+    low_color: str
+    middle_color: str
+    high_color: str
 
 
 # Formulaire de mesure avant toute saisie.
@@ -290,4 +305,64 @@ def parse_summary_inputs(
             else None,
         }
         for id, summary_input in inputs.items()
+    }
+
+
+def make_color_input(choice: ColorChoice) -> ColorInput:
+    """Permet à la page d'afficher de la même façon un choix enregistré ou refusé."""
+    return {
+        "low_color": choice["low_color"] or "",
+        "middle_color": choice["middle_color"] or "",
+        "high_color": choice["high_color"] or "",
+    }
+
+
+def read_color_inputs(
+    fields: Mapping[str, str], measures: Sequence[Measure]
+) -> dict[int, ColorInput]:
+    """Ne rend que les mesures présentes dans le formulaire.
+
+    La page envoie toujours les trois listes d'une mesure : s'il en manque une, la
+    demande est refusée, plutôt que d'effacer une couleur sans le dire.
+    """
+    return {
+        id: {
+            "low_color": fields[f"low_color-{id}"],
+            "middle_color": fields[f"middle_color-{id}"],
+            "high_color": fields[f"high_color-{id}"],
+        }
+        for id in (measure["id"] for measure in measures)
+        if any(f"{position}-{id}" in fields for position in COLOR_POSITION_LABELS)
+    }
+
+
+def parse_color(text: str) -> Color | None:
+    """Rend `None` pour le blanc, et pour une couleur qui n'existe pas."""
+    return next((color for color in COLOR_LABELS if color == text), None)
+
+
+def check_color_inputs(
+    inputs: Mapping[int, ColorInput], measure_labels: Mapping[int, str]
+) -> dict[str, str]:
+    """Rend le message à afficher pour chaque champ refusé."""
+    return {
+        f"{position}-{id}": (
+            f"« {measure_labels[id]} », {label} : "
+            f"la couleur « {color_input[position]} » n'existe pas."
+        )
+        for id, color_input in inputs.items()
+        for position, label in COLOR_POSITION_LABELS.items()
+        if color_input[position] and parse_color(color_input[position]) is None
+    }
+
+
+def parse_color_inputs(inputs: Mapping[int, ColorInput]) -> dict[int, ColorChoice]:
+    """Suppose des choix acceptés par `check_color_inputs`."""
+    return {
+        id: {
+            "low_color": parse_color(color_input["low_color"]),
+            "middle_color": parse_color(color_input["middle_color"]),
+            "high_color": parse_color(color_input["high_color"]),
+        }
+        for id, color_input in inputs.items()
     }

@@ -10,8 +10,11 @@ from vidimost.display import (
     format_result,
     format_week_days,
     is_period_incomplete,
+    round_result,
 )
 from vidimost.repository import (
+    ChangeRange,
+    ColorChoice,
     Measure,
     MeasureGroup,
     PeriodResults,
@@ -19,6 +22,7 @@ from vidimost.repository import (
     SummaryChoice,
     SummaryType,
 )
+from vidimost.shades import Cell, Scale, find_shade, make_change_scale
 
 
 class MeasureHeading(TypedDict):
@@ -40,7 +44,15 @@ class PeriodRow(TypedDict):
     # Seulement pour une semaine, dont le numéro ne suffit pas à trouver les dates.
     days: str | None
     is_incomplete: bool
-    cells: list[str]
+    cells: list[Cell]
+
+
+class SummaryShading(TypedDict):
+    """Ce qui colore les résumés. Une mesure sans couleur n'a pas besoin d'échelle."""
+
+    colors: Mapping[int, ColorChoice]
+    value_scales: Mapping[int, Scale]
+    change_scales: Mapping[int, Scale]
 
 
 def list_chosen_types(choice: SummaryChoice) -> list[SummaryType]:
@@ -81,18 +93,55 @@ def make_headings(
     return [heading for heading in headings if heading["measures"]]
 
 
+def make_change_scales(
+    ranges: Mapping[int, ChangeRange], measures: Sequence[Measure]
+) -> dict[int, Scale]:
+    """Arrondit les extrêmes comme les cases, qui doivent pouvoir les atteindre."""
+    return {
+        measure["id"]: make_change_scale(
+            float(round_result(ranges[measure["id"]]["lowest"], measure["decimals"])),
+            float(round_result(ranges[measure["id"]]["highest"], measure["decimals"])),
+        )
+        for measure in measures
+        if measure["id"] in ranges and measure["decimals"] is not None
+    }
+
+
+def make_summary_cell(
+    summary_type: SummaryType,
+    value: float | None,
+    measure: MeasureHeading,
+    shading: SummaryShading,
+) -> Cell:
+    """Colore le nombre affiché, donc arrondi : le même a partout la même nuance."""
+    scales = shading["change_scales" if summary_type == "change" else "value_scales"]
+    scale = scales.get(measure["measure_id"])
+    decimals = measure["decimals"]
+    return {
+        "text": format_result(summary_type, value, decimals),
+        "shade": ""
+        if value is None or scale is None
+        else find_shade(
+            float(round_result(value, decimals)),
+            scale,
+            shading["colors"][measure["measure_id"]],
+        ),
+    }
+
+
 def make_cells(
     headings: Sequence[GroupHeading],
     start_day: date,
     results: Mapping[tuple[date, int], PeriodResults],
-) -> list[str]:
+    shading: SummaryShading,
+) -> list[Cell]:
     """Rend les cases d'une période, dans l'ordre des colonnes."""
-    cells: list[str] = []
+    cells: list[Cell] = []
     for measure in (measure for group in headings for measure in group["measures"]):
         result = results.get((start_day, measure["measure_id"]))
         cells.extend(
-            format_result(
-                summary_type, result and result[summary_type], measure["decimals"]
+            make_summary_cell(
+                summary_type, result and result[summary_type], measure, shading
             )
             for summary_type in measure["summary_types"]
         )
@@ -104,6 +153,7 @@ def make_rows(
     periods: Sequence[date],
     headings: Sequence[GroupHeading],
     results: Mapping[tuple[date, int], PeriodResults],
+    shading: SummaryShading,
     today: date,
 ) -> list[PeriodRow]:
     return [
@@ -111,7 +161,7 @@ def make_rows(
             "name": format_period(period_type, start_day),
             "days": format_week_days(start_day) if period_type == "week" else None,
             "is_incomplete": is_period_incomplete(period_type, start_day, today),
-            "cells": make_cells(headings, start_day, results),
+            "cells": make_cells(headings, start_day, results, shading),
         }
         for start_day in periods
     ]

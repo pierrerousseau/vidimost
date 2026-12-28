@@ -6,3 +6,11 @@
         {% endfor %}
       </nav>
 {%- endmacro %}
+{% macro year_links(years, shown_year, endpoint) %}
+{%- if years %}<nav aria-label="Année affichée">
+        {% for year in years %}
+        <a href="{{ url_for(endpoint, year=year, **kwargs) }}"{% if year == shown_year %} aria-current="page"{% endif %}>{{ year }}</a>
+        {% endfor %}
+      </nav>
+      {%- endif %}
+{%- endmacro %}

@@ -13,6 +13,7 @@ type PeriodType = Literal["week", "month", "year"]
 # Résumés qui se choisissent sans autre réglage.
 type SimpleSummaryType = Literal["mean", "min", "max", "change"]
 type SummaryType = SimpleSummaryType | Literal["weighted_mean"]
+type Color = Literal["red", "orange", "yellow", "green", "blue", "gray"]
 
 # Modificateurs de date de SQLite qui mènent d'une journée au début de sa période :
 # https://www.sqlite.org/lang_datefunc.html. Une semaine commence six jours avant son
@@ -53,6 +54,14 @@ class SummaryChoice(TypedDict):
 
     summary_types: set[SimpleSummaryType]
     weight_id: int | None
+
+
+class ColorChoice(TypedDict):
+    """Couleurs des cases d'une mesure. `None` est le blanc, donc sans couleur."""
+
+    low_color: Color | None
+    middle_color: Color | None
+    high_color: Color | None
 
 
 class PeriodResults(TypedDict):
@@ -120,6 +129,26 @@ class StartDayRow(TypedDict):
 
 
 class PeriodResultsRow(PeriodResults, StartDayRow):
+    measure_id: int
+
+
+class ColorRow(ColorChoice):
+    id: int
+
+
+class NumberRow(TypedDict):
+    measure_id: int
+    value: float
+
+
+class ChangeRange(TypedDict):
+    """Progressions les plus basse et haute d'une mesure, sans arrondi."""
+
+    lowest: float
+    highest: float
+
+
+class ChangeRangeRow(ChangeRange):
     measure_id: int
 
 
@@ -207,6 +236,23 @@ def list_summary_choices(connection: sqlite3.Connection) -> dict[int, SummaryCho
     }
 
 
+def list_color_choices(connection: sqlite3.Connection) -> dict[int, ColorChoice]:
+    """Rend les couleurs de chaque mesure de type nombre, même si elle n'en a aucune."""
+    query = """
+        SELECT id, low_color, middle_color, high_color
+        FROM measure WHERE value_type = 'number'
+    """
+    rows = cast(list[ColorRow], read_rows(connection, query))
+    return {
+        row["id"]: {
+            "low_color": row["low_color"],
+            "middle_color": row["middle_color"],
+            "high_color": row["high_color"],
+        }
+        for row in rows
+    }
+
+
 def list_periods(connection: sqlite3.Connection, period_type: PeriodType) -> list[date]:
     """Rend le début de chaque période qui a une journée, la plus récente d'abord."""
     query = """
@@ -261,11 +307,15 @@ def register_decimal_functions(connection: sqlite3.Connection) -> None:
 
 
 def list_period_results(
-    connection: sqlite3.Connection, period_type: PeriodType
+    connection: sqlite3.Connection,
+    period_type: PeriodType,
+    first_day: date = date.min,
+    last_day: date = date.max,
 ) -> dict[tuple[date, int], PeriodResults]:
     """Rend les résultats par début de période et par mesure.
 
-    Une mesure sans valeur dans une période n'y figure pas.
+    Une mesure sans valeur dans une période n'y figure pas. Les deux dates sont le
+    début et la fin d'une période : une période coupée aurait des résultats faux.
     """
     query = """
         WITH weighted_value AS (
@@ -281,6 +331,7 @@ def list_period_results(
                 ON weight.measure_id = measure.weight_id
                 AND weight.day = daily_value.day
             WHERE measure.value_type = 'number'
+                AND daily_value.day BETWEEN ? AND ?
         ),
         result AS (
             SELECT
@@ -300,12 +351,16 @@ def list_period_results(
         )
         SELECT
             result.*,
-            -- La ligne précédente est celle de la dernière période qui a une valeur,
-            -- même lointaine.
+            -- La dernière valeur d'avant la période, même lointaine, et même si elle
+            -- précède la première date demandée.
             subtract_decimals(
                 latest.number_value,
-                lag(latest.number_value) OVER (
-                    PARTITION BY result.measure_id ORDER BY result.start_day
+                (
+                    SELECT previous.number_value
+                    FROM daily_value AS previous
+                    WHERE previous.measure_id = result.measure_id
+                        AND previous.day < result.start_day
+                    ORDER BY previous.day DESC LIMIT 1
                 )
             ) AS change
         FROM result
@@ -313,8 +368,9 @@ def list_period_results(
             ON latest.measure_id = result.measure_id AND latest.day = result.last_day
     """
     register_decimal_functions(connection)
-    modifiers = PERIOD_START_MODIFIERS[period_type]
-    rows = cast(list[PeriodResultsRow], read_rows(connection, query, modifiers))
+    bounds = (first_day.isoformat(), last_day.isoformat())
+    parameters = (*PERIOD_START_MODIFIERS[period_type], *bounds)
+    rows = cast(list[PeriodResultsRow], read_rows(connection, query, parameters))
     return {
         (date.fromisoformat(row["start_day"]), row["measure_id"]): {
             "mean": row["mean"],
@@ -323,6 +379,57 @@ def list_period_results(
             "change": row["change"],
             "weighted_mean": row["weighted_mean"],
         }
+        for row in rows
+    }
+
+
+def list_change_ranges(connection: sqlite3.Connection) -> dict[int, ChangeRange]:
+    """Réunit les progressions des semaines, des mois et des années.
+
+    Se limite aux mesures colorées qui affichent leur progression. Une mesure sans
+    aucune progression n'y figure pas.
+    """
+    query = """
+        WITH period_type (name, first_modifier, second_modifier) AS (
+            VALUES (?, ?, ?), (?, ?, ?), (?, ?, ?)
+        ),
+        period AS MATERIALIZED (
+            SELECT day, name, date(day, first_modifier, second_modifier) AS start_day
+            FROM daily_entry CROSS JOIN period_type
+        ),
+        latest AS MATERIALIZED (
+            SELECT measure.id AS measure_id, period.name, max(period.day) AS day
+            FROM measure
+            JOIN measure_summary
+                ON measure_summary.measure_id = measure.id AND summary_type = 'change'
+            JOIN daily_value ON daily_value.measure_id = measure.id
+            JOIN period ON period.day = daily_value.day
+            WHERE coalesce(low_color, middle_color, high_color) IS NOT NULL
+            GROUP BY measure.id, period.name, period.start_day
+        ),
+        change AS (
+            SELECT
+                measure_id,
+                subtract_decimals(
+                    number_value,
+                    lag(number_value) OVER (
+                        PARTITION BY measure_id, name ORDER BY day
+                    )
+                ) AS value
+            FROM latest JOIN daily_value USING (measure_id, day)
+        )
+        SELECT measure_id, min(value) AS lowest, max(value) AS highest
+        FROM change WHERE value IS NOT NULL GROUP BY measure_id
+    """
+    register_decimal_functions(connection)
+    parameters = tuple(
+        text
+        for name, modifiers in PERIOD_START_MODIFIERS.items()
+        for text in (name, *modifiers)
+    )
+    rows = cast(list[ChangeRangeRow], read_rows(connection, query, parameters))
+    return {
+        row["measure_id"]: {"lowest": row["lowest"], "highest": row["highest"]}
         for row in rows
     }
 
@@ -381,6 +488,22 @@ def list_year_values(
         day_values = values[date.fromisoformat(row["day"])]
         if row["measure_id"] is not None and row["value"] is not None:
             day_values[row["measure_id"]] = row["value"]
+    return dict(values)
+
+
+def list_colored_values(connection: sqlite3.Connection) -> dict[int, list[float]]:
+    """Rend tous les nombres de chaque mesure qui a une couleur, sans ordre.
+
+    Se limite à ces mesures, car lire tout l'historique ralentit les tableaux.
+    """
+    query = """
+        SELECT measure_id, number_value AS value
+        FROM measure JOIN daily_value ON daily_value.measure_id = measure.id
+        WHERE coalesce(low_color, middle_color, high_color) IS NOT NULL
+    """
+    values: defaultdict[int, list[float]] = defaultdict(list)
+    for row in cast(list[NumberRow], read_rows(connection, query)):
+        values[row["measure_id"]].append(row["value"])
     return dict(values)
 
 
@@ -544,6 +667,23 @@ def update_summary_choices(
         _ = connection.executemany(
             "INSERT INTO measure_summary (measure_id, summary_type) VALUES (?, ?)",
             simple_summaries + weighted_means,
+        )
+
+
+def update_color_choices(
+    connection: sqlite3.Connection, choices: Mapping[int, ColorChoice]
+) -> None:
+    """Remplace les couleurs des mesures données, sans toucher à celles des autres."""
+    with connection:
+        _ = connection.executemany(
+            """
+            UPDATE measure SET low_color = ?, middle_color = ?, high_color = ?
+            WHERE id = ?
+            """,
+            [
+                (choice["low_color"], choice["middle_color"], choice["high_color"], id)
+                for id, choice in choices.items()
+            ],
         )
 
 

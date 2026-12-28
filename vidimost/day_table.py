@@ -5,7 +5,8 @@ from datetime import date
 from typing import TypedDict
 
 from vidimost.display import NO_RESULT, WEEKDAYS, format_number
-from vidimost.repository import Measure, MeasureGroup
+from vidimost.repository import ColorChoice, Measure, MeasureGroup
+from vidimost.shades import Cell, Scale, find_shade
 
 
 class DayGroupHeading(TypedDict):
@@ -16,7 +17,7 @@ class DayGroupHeading(TypedDict):
 class DayRow(TypedDict):
     day: date
     weekday: str
-    cells: list[str]
+    cells: list[Cell]
 
 
 def make_day_headings(
@@ -38,16 +39,31 @@ def make_day_headings(
     return [heading for heading in headings if heading["measures"]]
 
 
+def make_day_cell(
+    value: float | None, scale: Scale | None, colors: ColorChoice
+) -> Cell:
+    if value is None:
+        return {"text": NO_RESULT, "shade": ""}
+    return {
+        "text": format_number(value),
+        "shade": find_shade(value, scale, colors) if scale else "",
+    }
+
+
 def make_day_rows(
-    headings: Sequence[DayGroupHeading], days: Mapping[date, Mapping[int, float]]
+    headings: Sequence[DayGroupHeading],
+    days: Mapping[date, Mapping[int, float]],
+    scales: Mapping[int, Scale],
+    colors: Mapping[int, ColorChoice],
 ) -> list[DayRow]:
+    """Une mesure sans couleur n'a pas besoin d'échelle."""
     measure_ids = [measure["id"] for group in headings for measure in group["measures"]]
     return [
         {
             "day": day,
             "weekday": WEEKDAYS[day.weekday()],
             "cells": [
-                format_number(values[id]) if id in values else NO_RESULT
+                make_day_cell(values.get(id), scales.get(id), colors[id])
                 for id in measure_ids
             ],
         }

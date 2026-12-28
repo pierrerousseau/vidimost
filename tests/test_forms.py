@@ -3,16 +3,19 @@ from datetime import date
 import pytest
 
 from vidimost.forms import (
+    check_color_inputs,
     check_date_range,
     check_day,
     check_day_input,
     check_measure,
     check_name,
     check_summary_inputs,
+    parse_color_inputs,
     parse_day,
     parse_day_input,
     parse_measure,
     parse_summary_inputs,
+    read_color_inputs,
     read_day_input,
     read_measure_input,
     read_summary_inputs,
@@ -274,3 +277,28 @@ def test_check_summary_inputs_explains_refusal(weight_id: str, message: str) -> 
     labels = {1: "météo – température", 2: "météo – ciel"}
     errors = check_summary_inputs(inputs, MEASURES, labels)
     assert errors == {1: f"« météo – température »{message}"}
+
+
+def test_color_inputs_become_choices() -> None:
+    fields = {"low_color-1": "red", "middle_color-1": "", "high_color-1": "green"}
+    # La mesure 9 n'existe pas.
+    inputs = read_color_inputs(fields | {"low_color-9": "red"}, MEASURES)
+    assert check_color_inputs(inputs, {1: "météo – température"}) == {}
+    assert parse_color_inputs(inputs) == {
+        1: {"low_color": "red", "middle_color": None, "high_color": "green"}
+    }
+
+
+def test_read_color_inputs_needs_the_three_colors() -> None:
+    with pytest.raises(KeyError):
+        _ = read_color_inputs({"high_color-1": "red"}, MEASURES)
+
+
+@pytest.mark.parametrize("color", ["violet", "rouge", "RED", " "])
+def test_check_color_inputs_explains_refusal(color: str) -> None:
+    fields = {"low_color-1": "red", "middle_color-1": "", "high_color-1": color}
+    inputs = read_color_inputs(fields, MEASURES)
+    assert check_color_inputs(inputs, {1: "météo – température"}) == {
+        "high_color-1": "« météo – température », valeurs hautes : "
+        + f"la couleur « {color} » n'existe pas."
+    }

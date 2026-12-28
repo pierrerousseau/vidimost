@@ -106,7 +106,7 @@ Valeurs codées :
 
 | Donnée | Dans le dictionnaire | En base |
 |---|---|---|
-| couleur-basse, couleur-milieu, couleur-haute | rouge, orange, jaune, vert, bleu | `red`, `orange`, `yellow`, `green`, `blue` |
+| couleur-basse, couleur-milieu, couleur-haute | rouge, orange, jaune, vert, bleu, gris | `red`, `orange`, `yellow`, `green`, `blue`, `gray` |
 | type-mesure | nombre, texte | `number`, `text` |
 | type-période | semaine, mois, année | `week`, `month`, `year` |
 | type-résumé | moyenne, minimum, maximum, moyenne pondérée, progression | `mean`, `min`, `max`, `weighted_mean`, `change` |
@@ -144,3 +144,4 @@ Faites le 2026-12-28 avec SQLite 3.45.1, pour les couleurs et les seuils, sur de
 
 - 105 cas ont été essayés : toutes les combinaisons de seuils présents, absents, égaux ou décroissants, des couleurs permises et inconnues, et des réglages sur une mesure de type texte. Chacun est accepté ou refusé comme prévu.
 - Les six colonnes ont été ajoutées à une copie en mémoire de la base réelle : le nombre de lignes de `measure`, `measure_summary`, `daily_entry` et `daily_value` est inchangé, et le contrôle d'intégrité réussit.
+- Le gris a été ajouté à une copie en mémoire de la base réelle : le contenu de toutes les tables est identique, couleurs comprises, et les contrôles d'intégrité et de clés étrangères réussissent. SQLite ne sait pas modifier le contrôle d'une colonne : les trois colonnes de couleur sont donc remplacées.

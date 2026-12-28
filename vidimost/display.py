@@ -4,8 +4,10 @@ from calendar import monthrange
 from collections.abc import Sequence
 from datetime import date, timedelta
 from decimal import ROUND_HALF_UP, Decimal
+from typing import Literal
 
 from vidimost.repository import (
+    Color,
     Measure,
     MeasureGroup,
     PeriodType,
@@ -13,6 +15,9 @@ from vidimost.repository import (
     SummaryType,
     ValueType,
 )
+
+# Place d'une couleur dans les valeurs d'une mesure, nommée comme dans `ColorChoice`.
+type ColorPosition = Literal["low_color", "middle_color", "high_color"]
 
 # Noms écrits ici, car ceux de Python dépendent de la langue de la machine.
 WEEKDAYS = ("lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi", "dimanche")
@@ -40,6 +45,21 @@ PERIOD_TYPE_LABELS: dict[PeriodType, str] = {
     "week": "Semaines",
     "month": "Mois",
     "year": "Années",
+}
+# Noms affichés des couleurs. Le blanc n'y est pas, car c'est l'absence de couleur.
+COLOR_LABELS: dict[Color, str] = {
+    "red": "rouge",
+    "orange": "orange",
+    "yellow": "jaune",
+    "green": "vert",
+    "blue": "bleu",
+    "gray": "gris",
+}
+# Titres des colonnes de la page « Choix des couleurs ».
+COLOR_POSITION_LABELS: dict[ColorPosition, str] = {
+    "low_color": "valeurs basses",
+    "middle_color": "milieu",
+    "high_color": "valeurs hautes",
 }
 # Affiché quand un résumé n'a pas de résultat, pour le distinguer de zéro.
 NO_RESULT = "–"

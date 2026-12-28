@@ -18,18 +18,6 @@ CREATE TABLE measure (
     unit        TEXT    CHECK (length(unit) BETWEEN 1 AND 10),
     decimals    INTEGER CHECK (decimals >= 0),
     weight_id   INTEGER CHECK (weight_id <> id),
-    low_color TEXT CHECK (
-        low_color IS NULL
-        OR (value_type = 'number' AND low_color IN ('red', 'orange', 'yellow', 'green', 'blue'))
-    ),
-    middle_color TEXT CHECK (
-        middle_color IS NULL
-        OR (value_type = 'number' AND middle_color IN ('red', 'orange', 'yellow', 'green', 'blue'))
-    ),
-    high_color TEXT CHECK (
-        high_color IS NULL
-        OR (value_type = 'number' AND high_color IN ('red', 'orange', 'yellow', 'green', 'blue'))
-    ),
     low_threshold REAL
         CHECK (low_threshold IS NULL OR value_type = 'number'),
     middle_threshold REAL
@@ -39,6 +27,18 @@ CREATE TABLE measure (
         CHECK (high_threshold IS NULL OR value_type = 'number')
         CHECK (low_threshold < high_threshold)
         CHECK (middle_threshold < high_threshold),
+    low_color TEXT CHECK (
+        low_color IS NULL
+        OR (value_type = 'number' AND low_color IN ('red', 'orange', 'yellow', 'green', 'blue', 'gray'))
+    ),
+    middle_color TEXT CHECK (
+        middle_color IS NULL
+        OR (value_type = 'number' AND middle_color IN ('red', 'orange', 'yellow', 'green', 'blue', 'gray'))
+    ),
+    high_color TEXT CHECK (
+        high_color IS NULL
+        OR (value_type = 'number' AND high_color IN ('red', 'orange', 'yellow', 'green', 'blue', 'gray'))
+    ),
     UNIQUE (group_id, name),
     UNIQUE (id, value_type),
     -- Même type des deux côtés : le poids d'un nombre est un nombre.

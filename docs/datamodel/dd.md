@@ -12,7 +12,7 @@ S'appuie sur le [PRD](../prd/produit.md) et sur la structure du tableur actuel. 
 |---|---|---|---|---|---|
 | commentaire-journée | commentaire libre sur la journée | texte | - | facultatif, donnée personnelle | jour de marche |
 | commentaire-période | commentaire libre sur la période | texte | - | facultatif, donnée personnelle | semaine de vacances |
-| couleur-basse | teinte des valeurs basses d'une mesure dans les tableaux | texte | - | « rouge », « orange », « jaune », « vert » ou « bleu » ; facultatif, seulement pour un nombre ; son absence est présentée comme « blanc » | rouge |
+| couleur-basse | teinte des valeurs basses d'une mesure dans les tableaux | texte | - | « rouge », « orange », « jaune », « vert », « bleu » ou « gris » ; facultatif, seulement pour un nombre ; son absence est présentée comme « blanc » | rouge |
 | couleur-haute | teinte des valeurs hautes d'une mesure dans les tableaux | texte | - | mêmes choix que couleur-basse ; facultatif, seulement pour un nombre | vert |
 | couleur-milieu | teinte des valeurs du milieu d'une mesure dans les tableaux | texte | - | mêmes choix que couleur-basse ; facultatif, seulement pour un nombre | vert |
 | date-journée | jour auquel se rapportent les valeurs | date | AAAA-MM-JJ | unique | 2026-03-14 |

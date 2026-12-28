@@ -32,13 +32,21 @@ La progression est le gain ou la perte sur une période. La moyenne pondérée t
 
 Une nouvelle mesure n'a aucun résumé, même si elle vient d'un import.
 
+## Choisir les couleurs
+
+La page « Choix des couleurs », accessible depuis « Mesures », colore les cases des tableaux de « Résumés » selon leur valeur. Choisissez pour chaque mesure la couleur des valeurs basses, du milieu et des valeurs hautes : rouge, orange, jaune, vert, bleu ou gris. « Blanc » laisse la case sans couleur, et tout est blanc au départ.
+
+La couleur est la plus marquée pour la plus petite et la plus grande valeur de la mesure, sur tout votre historique. Elle pâlit vers le milieu, qui est la médiane : la moitié des valeurs sont en dessous, l'autre moitié au-dessus. Un même nombre a la même couleur par jour, semaine, mois ou année.
+
+La progression a sa propre échelle, avec zéro au milieu. Elle est commune aux semaines, aux mois et aux années.
+
 ## Consulter les résumés
 
 La page « Résumés » montre les résumés choisis, avec une ligne par semaine, par mois ou par année, la plus récente en haut. Ils sont recalculés à chaque affichage : il n'y a rien à faire après une correction. Un tiret (`–`) indique qu'il n'y a pas de résultat.
 
 Passez la souris sur une case : sa ligne et sa colonne sont entourées, pour retrouver sa période et sa mesure.
 
-Les semaines vont du lundi au dimanche et suivent la norme ISO 8601 : la semaine `2025-S01` va du 30 décembre 2024 au 5 janvier 2025.
+Les semaines vont du lundi au dimanche et suivent la norme ISO 8601 : la semaine `2025-S01` va du 30 décembre 2024 au 5 janvier 2025. Elles s'affichent une année à la fois, et des liens mènent aux autres années.
 
 Le lien « Jours » montre les valeurs de chaque journée, telles que vous les avez saisies, une année à la fois. Toutes les mesures de type nombre y figurent, même sans résumé choisi. Cliquez sur une date pour corriger sa journée.
 

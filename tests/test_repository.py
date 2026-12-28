@@ -9,6 +9,7 @@ import pytest
 
 from vidimost.database import connect
 from vidimost.repository import (
+    ColorChoice,
     DailyEntryUpdate,
     NameTakenError,
     NewMeasure,
@@ -17,6 +18,9 @@ from vidimost.repository import (
     SummaryChoice,
     create_group,
     create_measure,
+    list_change_ranges,
+    list_color_choices,
+    list_colored_values,
     list_groups,
     list_measures,
     list_period_results,
@@ -25,6 +29,7 @@ from vidimost.repository import (
     list_tracked_measures,
     list_year_values,
     read_daily_entry,
+    update_color_choices,
     update_daily_entry,
     update_summary_choices,
 )
@@ -348,6 +353,53 @@ def test_update_summary_choices_saves_all_or_nothing(
     assert list_weighted_means(filled_connection) == [1]
 
 
+WHITE: ColorChoice = {"low_color": None, "middle_color": None, "high_color": None}
+
+
+def test_update_color_choices_adds_then_removes(
+    filled_connection: sqlite3.Connection,
+) -> None:
+    # La mesure 2 est un texte : elle n'a pas de couleurs.
+    assert list_color_choices(filled_connection) == {1: WHITE, 3: WHITE}
+    choices: dict[int, ColorChoice] = {
+        1: {"low_color": "red", "middle_color": "orange", "high_color": "yellow"},
+        3: {"low_color": None, "middle_color": "green", "high_color": "blue"},
+    }
+    update_color_choices(filled_connection, choices)
+    assert list_color_choices(filled_connection) == choices
+    # La mesure 3, absente de la demande, garde ses couleurs.
+    update_color_choices(filled_connection, {1: WHITE})
+    assert list_color_choices(filled_connection) == {1: WHITE, 3: choices[3]}
+
+
+def test_update_color_choices_saves_all_or_nothing(
+    filled_connection: sqlite3.Connection,
+) -> None:
+    red: ColorChoice = {"low_color": "red", "middle_color": None, "high_color": None}
+    # La mesure 2 est un texte : la base refuse de lui donner une couleur.
+    with pytest.raises(sqlite3.IntegrityError):
+        update_color_choices(filled_connection, {1: red, 2: red})
+    assert list_color_choices(filled_connection) == {1: WHITE, 3: WHITE}
+
+
+@pytest.mark.parametrize(
+    "colors",
+    [
+        {**WHITE, "low_color": "red"},
+        {**WHITE, "middle_color": "red"},
+        {**WHITE, "high_color": "red"},
+    ],
+)
+def test_colored_values_leave_out_white_measures(
+    filled_connection: sqlite3.Connection, colors: ColorChoice
+) -> None:
+    assert list_colored_values(filled_connection) == {}
+    # La mesure 3 n'a aucune valeur.
+    update_color_choices(filled_connection, {1: colors, 3: colors})
+    values = list_colored_values(filled_connection)
+    assert {id: sorted(numbers) for id, numbers in values.items()} == {1: [0, 7.5]}
+
+
 @pytest.fixture
 def history_connection(connection: sqlite3.Connection) -> sqlite3.Connection:
     """Deux semaines à cheval sur 2024 et 2025, la mesure 3 n'étant plus suivie."""
@@ -523,6 +575,63 @@ def test_change_starts_from_the_last_known_value(
     for period_type, start_day in start_days.items():
         results = list_period_results(history_connection, period_type)
         assert results[start_day, 1]["change"] == 1226
+
+
+def choose_change(connection: sqlite3.Connection, measure_id: int) -> None:
+    choice: SummaryChoice = {"summary_types": {"change"}, "weight_id": None}
+    update_summary_choices(connection, {measure_id: choice})
+    update_color_choices(connection, {measure_id: {**WHITE, "high_color": "red"}})
+
+
+def test_change_range_covers_every_period_type(
+    history_connection: sqlite3.Connection,
+) -> None:
+    # Monte dans la semaine, le mois et l'année, avec des progressions différentes.
+    for day, value in [
+        *[(date(2025, 3, 31), 60.3), (date(2025, 4, 1), 10)],
+        *[(date(2025, 4, 30), 20.1), (date(2025, 5, 2), 5), (date(2026, 1, 1), 90)],
+    ]:
+        update_daily_entry(
+            history_connection, day, {"values": {1: value}, "comment": None}
+        )
+    choose_change(history_connection, 1)
+    period_types: list[PeriodType] = ["week", "month", "year"]
+    changes = [
+        result["change"]
+        for period_type in period_types
+        for (_, id), result in list_period_results(
+            history_connection, period_type
+        ).items()
+        if id == 1 and result["change"] is not None
+    ]
+    assert list_change_ranges(history_connection) == {
+        1: {"lowest": min(changes), "highest": max(changes)}
+    }
+
+
+def test_change_range_leaves_out_what_is_not_shown(
+    history_connection: sqlite3.Connection,
+) -> None:
+    # La mesure 3 n'a qu'une valeur, donc aucune progression.
+    choose_change(history_connection, 3)
+    update_color_choices(history_connection, {1: {**WHITE, "low_color": "red"}})
+    assert list_change_ranges(history_connection) == {}
+    choose_change(history_connection, 1)
+    assert set(list_change_ranges(history_connection)) == {1}
+    update_color_choices(history_connection, {1: WHITE})
+    assert list_change_ranges(history_connection) == {}
+
+
+def test_results_between_two_days_are_those_of_the_whole_history(
+    history_connection: sqlite3.Connection,
+) -> None:
+    every_result = list_period_results(history_connection, "week")
+    monday = date(2024, 12, 30)
+    # La progression a besoin de la semaine d'avant, qui n'est pas demandée.
+    assert every_result[monday, 1]["change"] == -3
+    assert list_period_results(
+        history_connection, "week", monday, date(2025, 1, 5)
+    ) == {key: result for key, result in every_result.items() if key[0] == monday}
 
 
 def test_change_is_not_blurred_by_binary_rounding(
