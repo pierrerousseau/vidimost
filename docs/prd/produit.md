@@ -175,10 +175,11 @@ Critères d'acceptation :
 
 - Pour chaque donnée de type nombre, je peux choisir une couleur pour les valeurs basses et une autre pour les valeurs hautes, ou n'en choisir aucune. Selon la donnée, une valeur haute peut ainsi être une bonne ou une mauvaise nouvelle.
 - Les couleurs d'une donnée sont les mêmes par jour, semaine, mois et année.
+- Le milieu est blanc, ou d'une troisième couleur que je choisis, par exemple quand la bonne valeur est au centre.
 - La couleur est pâle près du milieu et plus marquée aux extrêmes. Le nombre reste lisible dans tous les cas.
-- Les extrêmes suivent les valeurs de la donnée sans réglage de ma part. Je peux aussi les fixer par des nombres.
+- Les extrêmes et le milieu suivent les valeurs de la donnée sans réglage de ma part. Je peux aussi les fixer par des nombres.
 - Une donnée a une seule échelle : un même nombre a la même couleur par jour, semaine, mois ou année, et pour tous ses résumés sauf la progression.
-- La progression garde les couleurs de la donnée, mais ses extrêmes suivent toujours ses propres valeurs, même si ceux de la donnée sont fixés par des nombres.
+- La progression garde les couleurs de la donnée, mais elle a sa propre échelle, commune aux semaines, aux mois et aux années. Cette échelle suit toujours les progressions, même si celle de la donnée est fixée par des nombres.
 - Une absence de valeur n'est pas colorée, et se distingue de zéro.
 - Je peux reprendre les règles de couleur du tableur au lieu de les choisir une à une.
 
