@@ -1,6 +1,6 @@
 # Spec : Mettre à jour une base existante sans risque
 
-- **Statut :** Validée
+- **Statut :** Implémentée
 - **Issue :** à créer
 - **Mis à jour le :** 2026-12-28
 - **Références :** `EX-10` ([PRD](../prd/produit.md)), [ADR-0004](../adr/0004-stocker-les-donnees-dans-sqlite.md), [ADR-0006](../adr/0006-acceder-aux-donnees-en-sql-direct.md), [ADR-0007](../adr/0007-garder-les-donnees-dans-data.md), [modèle physique](../datamodel/mpd.md)
@@ -45,20 +45,20 @@ Tous les messages sont en français. Un refus ou un échec donne un code d'erreu
 
 ## Critères d'acceptation
 
-- [ ] **CA-1 :** Quand je lance `uv run vidimost` avec une base plus ancienne, alors il s'arrête avec un code d'erreur, le message donne la commande de mise à jour, et aucun fichier n'est créé ni modifié.
-- [ ] **CA-2 :** Quand je lance la commande sur une base plus ancienne, alors la base a les mêmes tables que `docs/datamodel/schema.sql`, et l'emplacement de la copie est affiché.
-- [ ] **CA-3 :** Quand la mise à jour est finie, alors toutes les données d'avant sont présentes et identiques, et `uv run vidimost` démarre.
-- [ ] **CA-4 :** Quand la copie est faite, alors elle contient les données et les tables d'avant la mise à jour, et seul son propriétaire peut la lire et l'écrire.
-- [ ] **CA-5 :** Quand une copie du même nom existe déjà, alors elle reste intacte et la nouvelle a un autre nom.
-- [ ] **CA-6 :** Quand la copie échoue, alors la base est intacte, aucune copie incomplète ne reste, et la commande donne la raison et un code d'erreur.
-- [ ] **CA-7 :** Quand la mise à jour échoue ou est interrompue, alors la base a les données et les tables d'avant, et relancer la commande une fois la cause levée réussit. En cas d'échec, le message donne l'emplacement de la copie.
-- [ ] **CA-8 :** Quand la base est déjà à jour, alors la commande le dit, sans copie ni code d'erreur.
-- [ ] **CA-9 :** Quand Vidimost est ouvert, alors la commande refuse d'agir et la base est intacte.
-- [ ] **CA-10 :** Quand `VIDIMOST_DB` désigne un autre fichier, alors c'est lui qui est mis à jour, avec sa copie à côté, et la base habituelle n'est pas touchée.
-- [ ] **CA-11 :** Quand le fichier est absent, étranger à Vidimost, plus récent ou protégé en écriture, alors la commande le dit avec un code d'erreur, et aucun fichier n'est créé ni modifié.
-- [ ] **CA-12 :** Quand la base est neuve, alors elle a les six colonnes dès sa création, sans copie.
-- [ ] **CA-13 :** Quand la commande est mal écrite, alors Vidimost ne démarre pas et indique les commandes possibles, avec un code d'erreur.
-- [ ] **CA-14 :** Quand je suis le `README.md`, alors je peux mettre à jour une base d'essai, puis remettre sa copie en place.
+- [x] **CA-1 :** Quand je lance `uv run vidimost` avec une base plus ancienne, alors il s'arrête avec un code d'erreur, le message donne la commande de mise à jour, et aucun fichier n'est créé ni modifié.
+- [x] **CA-2 :** Quand je lance la commande sur une base plus ancienne, alors la base a les mêmes tables que `docs/datamodel/schema.sql`, et l'emplacement de la copie est affiché.
+- [x] **CA-3 :** Quand la mise à jour est finie, alors toutes les données d'avant sont présentes et identiques, et `uv run vidimost` démarre.
+- [x] **CA-4 :** Quand la copie est faite, alors elle contient les données et les tables d'avant la mise à jour, et seul son propriétaire peut la lire et l'écrire.
+- [x] **CA-5 :** Quand une copie du même nom existe déjà, alors elle reste intacte et la nouvelle a un autre nom.
+- [x] **CA-6 :** Quand la copie échoue, alors la base est intacte, aucune copie incomplète ne reste, et la commande donne la raison et un code d'erreur.
+- [x] **CA-7 :** Quand la mise à jour échoue ou est interrompue, alors la base a les données et les tables d'avant, et relancer la commande une fois la cause levée réussit. En cas d'échec, le message donne l'emplacement de la copie.
+- [x] **CA-8 :** Quand la base est déjà à jour, alors la commande le dit, sans copie ni code d'erreur.
+- [x] **CA-9 :** Quand Vidimost est ouvert, alors la commande refuse d'agir et la base est intacte.
+- [x] **CA-10 :** Quand `VIDIMOST_DB` désigne un autre fichier, alors c'est lui qui est mis à jour, avec sa copie à côté, et la base habituelle n'est pas touchée.
+- [x] **CA-11 :** Quand le fichier est absent, étranger à Vidimost, plus récent ou protégé en écriture, alors la commande le dit avec un code d'erreur, et aucun fichier n'est créé ni modifié.
+- [x] **CA-12 :** Quand la base est neuve, alors elle a les six colonnes dès sa création, sans copie.
+- [x] **CA-13 :** Quand la commande est mal écrite, alors Vidimost ne démarre pas et indique les commandes possibles, avec un code d'erreur.
+- [x] **CA-14 :** Quand je suis le `README.md`, alors je peux mettre à jour une base d'essai, puis remettre sa copie en place.
 
 ## Repères techniques
 

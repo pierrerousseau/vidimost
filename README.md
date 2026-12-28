@@ -75,6 +75,29 @@ Pour faire des essais sans toucher à vos données, indiquez un autre fichier, d
 VIDIMOST_DB=/tmp/essai.db uv run vidimost
 ```
 
+## Mettre à jour vos données
+
+Une nouvelle version de Vidimost peut demander de mettre à jour le fichier de données. Dans ce cas, `uv run vidimost` ne démarre pas et vous le dit. Lancez alors, une seule fois :
+
+```bash
+uv run vidimost update-database
+```
+
+Vos données sont d'abord copiées dans le même dossier, par exemple dans `data/vidimost-avant-mise-a-jour-2026-12-28.db`, puis mises à jour. Si la mise à jour échoue, elles restent telles qu'elles étaient, et vous pouvez relancer la commande.
+
+Vidimost n'efface jamais ces copies : supprimez-les quand vous n'en avez plus besoin. Elles ne remplacent pas une copie gardée ailleurs, car elles disparaissent avec le dossier.
+
+### Revenir à une copie
+
+Ce que vous avez saisi depuis la copie n'y figure pas. Arrêtez Vidimost, mettez de côté le fichier actuel, puis copiez l'ancien à sa place, avec la date de votre copie :
+
+```bash
+mv -i data/vidimost.db data/vidimost-remplacee.db
+cp data/vidimost-avant-mise-a-jour-2026-12-28.db data/vidimost.db
+```
+
+La version actuelle de Vidimost demandera de nouveau la mise à jour. Pour garder le fichier tel quel, utilisez la version précédente du programme.
+
 ## Vérifier
 
 Ces commandes contrôlent le format, les règles de code, les types, les tests et l'état des documents :

@@ -2,7 +2,7 @@
 
 
 class StartupError(Exception):
-    """Empêche le démarrage ; son message est affiché tel quel, en français."""
+    """Empêche le démarrage ou la mise à jour de la base ; son message est affiché."""
 
 
 class SpreadsheetError(Exception):

@@ -57,6 +57,7 @@ def open_listener(port: int) -> socket.socket:
             raise
         raise StartupError(
             f"le port {port} est déjà pris, peut-être par Vidimost, déjà lancé."
+            + " Arrêtez d'abord le programme qui l'utilise."
         ) from error
     return listener
 

@@ -2,7 +2,7 @@
 
 Statut : validé · Mis à jour le 2026-12-28
 
-S'appuie sur le [MCD](mcd.md) et le [dictionnaire de données](dd.md). Le script est dans [schema.sql](schema.sql), sauf les colonnes de l'[évolution à appliquer](#évolution-à-appliquer).
+S'appuie sur le [MCD](mcd.md) et le [dictionnaire de données](dd.md). Le script est dans [schema.sql](schema.sql).
 
 SGBD : SQLite 3.37 ou plus ([ADR-0004](../adr/0004-stocker-les-donnees-dans-sqlite.md)), en SQL direct ([ADR-0006](../adr/0006-acceder-aux-donnees-en-sql-direct.md)).
 
@@ -129,37 +129,6 @@ Valeurs codées :
 - Enregistrer « blanc » comme `NULL` : c'est l'absence de couleur.
 - Calculer les échelles et les nuances à l'affichage, à partir des couleurs, des seuils et des valeurs.
 - Calculer le numéro ISO d'une semaine en Python : SQLite ne le fournit qu'à partir de la version 3.46. Le lundi d'une semaine s'obtient en SQL avec `date(day, 'weekday 0', '-6 days')`.
-
-## Évolution à appliquer
-
-EX-10 ajoute six colonnes à `measure`. `schema.sql` et la migration changeront ensemble, avec le code : un test exige qu'ils donnent les mêmes tables ([ADR-0006](../adr/0006-acceder-aux-donnees-en-sql-direct.md)). Cette section disparaîtra alors.
-
-```sql
-ALTER TABLE measure ADD COLUMN low_color TEXT CHECK (
-    low_color IS NULL
-    OR (value_type = 'number' AND low_color IN ('red', 'orange', 'yellow', 'green', 'blue'))
-);
-ALTER TABLE measure ADD COLUMN middle_color TEXT CHECK (
-    middle_color IS NULL
-    OR (value_type = 'number' AND middle_color IN ('red', 'orange', 'yellow', 'green', 'blue'))
-);
-ALTER TABLE measure ADD COLUMN high_color TEXT CHECK (
-    high_color IS NULL
-    OR (value_type = 'number' AND high_color IN ('red', 'orange', 'yellow', 'green', 'blue'))
-);
-ALTER TABLE measure ADD COLUMN low_threshold REAL
-    CHECK (low_threshold IS NULL OR value_type = 'number');
-ALTER TABLE measure ADD COLUMN middle_threshold REAL
-    CHECK (middle_threshold IS NULL OR value_type = 'number')
-    CHECK (low_threshold < middle_threshold);
-ALTER TABLE measure ADD COLUMN high_threshold REAL
-    CHECK (high_threshold IS NULL OR value_type = 'number')
-    CHECK (low_threshold < high_threshold)
-    CHECK (middle_threshold < high_threshold);
-```
-
-- Ajouter des colonnes ne recopie pas la table, et les lignes existantes gardent `NULL` : aucune mesure n'est colorée au départ.
-- Ce sera la première migration d'une base existante. Vidimost ne sait encore appliquer les migrations qu'à une base neuve : la mise à jour et sa sauvegarde préalable, prévue par l'ADR-0006, restent à écrire.
 
 ## Vérifications
 
