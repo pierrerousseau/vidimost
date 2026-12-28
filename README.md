@@ -96,6 +96,12 @@ mv -i data/vidimost.db data/vidimost-remplacee.db
 cp data/vidimost-avant-mise-a-jour-2026-12-28.db data/vidimost.db
 ```
 
+Si le dossier contient aussi `data/vidimost.db-journal`, une écriture a été interrompue. Mettez ce fichier de côté **avant de relancer Vidimost**, sinon il abîmerait la copie remise en place :
+
+```bash
+mv -i data/vidimost.db-journal data/vidimost-remplacee.db-journal
+```
+
 La version actuelle de Vidimost demandera de nouveau la mise à jour. Pour garder le fichier tel quel, utilisez la version précédente du programme.
 
 ## Vérifier
