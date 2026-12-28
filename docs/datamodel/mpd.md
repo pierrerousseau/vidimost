@@ -1,8 +1,8 @@
 # Modèle physique de données
 
-Statut : validé · Mis à jour le 2026-12-27
+Statut : validé · Mis à jour le 2026-12-28
 
-S'appuie sur le [MCD](mcd.md) et le [dictionnaire de données](dd.md). Le script est dans [schema.sql](schema.sql).
+S'appuie sur le [MCD](mcd.md) et le [dictionnaire de données](dd.md). Le script est dans [schema.sql](schema.sql), sauf les colonnes de l'[évolution à appliquer](#évolution-à-appliquer).
 
 SGBD : SQLite 3.37 ou plus ([ADR-0004](../adr/0004-stocker-les-donnees-dans-sqlite.md)), en SQL direct ([ADR-0006](../adr/0006-acceder-aux-donnees-en-sql-direct.md)).
 
@@ -13,7 +13,7 @@ Les noms et les valeurs codées sont en anglais, comme tout le code. L'interface
 Clé primaire en gras, clé étrangère précédée de #.
 
 - measure_group (**id**, name, position)
-- measure (**id**, #group_id, name, position, is_tracked, value_type, unit, decimals, #weight_id)
+- measure (**id**, #group_id, name, position, is_tracked, value_type, unit, decimals, #weight_id, low_color, middle_color, high_color, low_threshold, middle_threshold, high_threshold)
 - measure_summary (**#measure_id, summary_type**, value_type)
 - daily_entry (**day**, comment)
 - daily_value (**#measure_id, #day**, value_type, number_value, text_value)
@@ -43,6 +43,12 @@ erDiagram
         TEXT unit
         INTEGER decimals
         INTEGER weight_id FK
+        TEXT low_color
+        TEXT middle_color
+        TEXT high_color
+        REAL low_threshold
+        REAL middle_threshold
+        REAL high_threshold
     }
     measure_summary {
         INTEGER measure_id PK, FK
@@ -73,6 +79,9 @@ erDiagram
 |---|---|
 | commentaire-journée | daily_entry.comment |
 | commentaire-période | period_comment.comment |
+| couleur-basse | measure.low_color |
+| couleur-haute | measure.high_color |
+| couleur-milieu | measure.middle_color |
 | date-journée | daily_entry.day, daily_value.day |
 | début-période | period_comment.start_day |
 | id-groupe | measure_group.id, measure.group_id |
@@ -83,6 +92,9 @@ erDiagram
 | nombre-décimales | measure.decimals |
 | ordre-groupe | measure_group.position |
 | ordre-mesure | measure.position |
+| seuil-bas | measure.low_threshold |
+| seuil-haut | measure.high_threshold |
+| seuil-milieu | measure.middle_threshold |
 | type-mesure | measure.value_type, measure_summary.value_type, daily_value.value_type |
 | type-période | period_comment.period_type |
 | type-résumé | measure_summary.summary_type |
@@ -94,6 +106,7 @@ Valeurs codées :
 
 | Donnée | Dans le dictionnaire | En base |
 |---|---|---|
+| couleur-basse, couleur-milieu, couleur-haute | rouge, orange, jaune, vert, bleu | `red`, `orange`, `yellow`, `green`, `blue` |
 | type-mesure | nombre, texte | `number`, `text` |
 | type-période | semaine, mois, année | `week`, `month`, `year` |
 | type-résumé | moyenne, minimum, maximum, moyenne pondérée, progression | `mean`, `min`, `max`, `weighted_mean`, `change` |
@@ -113,7 +126,40 @@ Valeurs codées :
 - Annoncer le nombre de valeurs effacées avant de supprimer une mesure. La base efface ensuite les valeurs et les résumés choisis.
 - Enregistrer l'absence d'un commentaire comme `NULL`, car un texte vide est refusé.
 - Afficher les groupes et les mesures par `position`. Deux positions égales sont acceptées, pour pouvoir les échanger.
+- Enregistrer « blanc » comme `NULL` : c'est l'absence de couleur.
+- Calculer les échelles et les nuances à l'affichage, à partir des couleurs, des seuils et des valeurs.
 - Calculer le numéro ISO d'une semaine en Python : SQLite ne le fournit qu'à partir de la version 3.46. Le lundi d'une semaine s'obtient en SQL avec `date(day, 'weekday 0', '-6 days')`.
+
+## Évolution à appliquer
+
+EX-10 ajoute six colonnes à `measure`. `schema.sql` et la migration changeront ensemble, avec le code : un test exige qu'ils donnent les mêmes tables ([ADR-0006](../adr/0006-acceder-aux-donnees-en-sql-direct.md)). Cette section disparaîtra alors.
+
+```sql
+ALTER TABLE measure ADD COLUMN low_color TEXT CHECK (
+    low_color IS NULL
+    OR (value_type = 'number' AND low_color IN ('red', 'orange', 'yellow', 'green', 'blue'))
+);
+ALTER TABLE measure ADD COLUMN middle_color TEXT CHECK (
+    middle_color IS NULL
+    OR (value_type = 'number' AND middle_color IN ('red', 'orange', 'yellow', 'green', 'blue'))
+);
+ALTER TABLE measure ADD COLUMN high_color TEXT CHECK (
+    high_color IS NULL
+    OR (value_type = 'number' AND high_color IN ('red', 'orange', 'yellow', 'green', 'blue'))
+);
+ALTER TABLE measure ADD COLUMN low_threshold REAL
+    CHECK (low_threshold IS NULL OR value_type = 'number');
+ALTER TABLE measure ADD COLUMN middle_threshold REAL
+    CHECK (middle_threshold IS NULL OR value_type = 'number')
+    CHECK (low_threshold < middle_threshold);
+ALTER TABLE measure ADD COLUMN high_threshold REAL
+    CHECK (high_threshold IS NULL OR value_type = 'number')
+    CHECK (low_threshold < high_threshold)
+    CHECK (middle_threshold < high_threshold);
+```
+
+- Ajouter des colonnes ne recopie pas la table, et les lignes existantes gardent `NULL` : aucune mesure n'est colorée au départ.
+- Ce sera la première migration d'une base existante. Vidimost ne sait encore appliquer les migrations qu'à une base neuve : la mise à jour et sa sauvegarde préalable, prévue par l'ADR-0006, restent à écrire.
 
 ## Vérifications
 
@@ -124,3 +170,8 @@ Faites le 2026-12-27 avec SQLite 3.45.1, sur des bases en mémoire :
 - L'historique réel du tableur a été chargé : 1 105 journées et 49 795 valeurs. Seules 3 valeurs sont refusées, toutes mal tapées.
 - Sur 8 899 résumés comparés au tableur, 8 869 sont identiques. Les 30 écarts viennent du tableur : formules erronées, ou zéro affiché pour une période sans donnée.
 - Tous les résumés hebdomadaires de l'historique se calculent en moins de 0,1 seconde : les recalculer à la demande ne pose pas de problème de vitesse.
+
+Faites le 2026-12-28 avec SQLite 3.45.1, pour les couleurs et les seuils, sur des bases en mémoire :
+
+- 105 cas ont été essayés : toutes les combinaisons de seuils présents, absents, égaux ou décroissants, des couleurs permises et inconnues, et des réglages sur une mesure de type texte. Chacun est accepté ou refusé comme prévu.
+- Les six colonnes ont été ajoutées à une copie en mémoire de la base réelle : le nombre de lignes de `measure`, `measure_summary`, `daily_entry` et `daily_value` est inchangé, et le contrôle d'intégrité réussit.
