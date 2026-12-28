@@ -1,6 +1,6 @@
 # Modèle conceptuel de communication
 
-Statut : validé · Mis à jour le 2026-12-27
+Statut : validé · Mis à jour le 2026-12-28
 
 S'appuie sur le [dictionnaire de données](dd.md) et le [PRD](../prd/produit.md).
 
@@ -10,7 +10,7 @@ Les acteurs sont des rôles. Ils sont aujourd'hui tenus par la même personne.
 
 | Acteur | Interne / externe | Rôle |
 |---|---|---|
-| Gérant | interne | décide ce qui est suivi (groupes, mesures, résumés), réunit l'historique et établit les bilans |
+| Gérant | interne | décide ce qui est suivi (groupes, mesures, résumés, couleurs), réunit l'historique et établit les bilans |
 | Historien | interne | constitue l'historique (saisie, corrections, reprise du tableur, commentaires) et le remet au gérant |
 | Lecteur | interne | consulte les journées, les résumés et les évolutions |
 
@@ -53,12 +53,14 @@ Les flux suivent l'ordre chronologique, de la mise en place à la consultation.
 
 #### mesures du tableur (Historien, Gérant)
 
-Les colonnes du tableur deviennent des groupes et des mesures, dans le même ordre. Le gérant complète ensuite leurs réglages, que le tableur ne donne pas.
+Les colonnes du tableur deviennent des groupes et des mesures, dans le même ordre. Ses règles de couleur peuvent être reprises (EX-10). Le gérant complète ensuite les autres réglages, que le tableur ne donne pas.
 
 - nom-groupe
 - ordre-groupe
 - nom-mesure
 - ordre-mesure
+- couleur-basse, couleur-milieu et couleur-haute
+- seuil-bas, seuil-milieu et seuil-haut
 
 ### définir la saisie
 
@@ -80,9 +82,9 @@ Ce que l'historien doit renseigner chaque jour, et dans quel ordre.
 
 #### compte rendu de reprise (Historien, Gérant)
 
-Si une valeur existe déjà pour la même mesure et la même journée, elle est conservée, et celle du tableur figure parmi les rejets.
+Si une valeur existe déjà pour la même mesure et la même journée, elle est conservée. Celle du tableur ne figure parmi les rejets que si elle est différente. La même règle vaut pour les commentaires.
 
-- rejet-import (calculée), un par valeur du tableur non reprise
+- rejet-import (calculée), un par valeur ou commentaire du tableur non repris
 
 ### transmettre l'historique
 
@@ -112,13 +114,14 @@ Le même message sert à la saisie, à la correction d'une journée passée (EX-
 - unité-mesure
 - valeur-nombre
 - valeur-texte
+- nuance-case (calculée), une par valeur-nombre, d'après les couleurs de la mesure et son échelle-mesure (calculée)
 - commentaire-journée
 
 ### présenter un bilan
 
 #### résumé de période (Gérant, Lecteur)
 
-Le gérant choisit les résumés de chaque mesure, et leur présentation.
+Le gérant choisit les résumés de chaque mesure, et leur présentation, couleurs comprises (EX-10).
 
 - type-période
 - début-période
@@ -135,6 +138,10 @@ Le gérant choisit les résumés de chaque mesure, et leur présentation.
 - maximum-période (calculée)
 - moyenne-pondérée-période (calculée), avec l'id-mesure de la mesure qui sert de poids
 - progression-période (calculée)
+- couleur-basse, couleur-milieu et couleur-haute
+- seuil-bas, seuil-milieu et seuil-haut, dont se déduit l'échelle-mesure (calculée)
+- échelle-progression (calculée), pour la seule progression
+- nuance-case (calculée), une par résultat
 - commentaire-période
 
 #### évolution de mesure (Gérant, Lecteur)
@@ -143,7 +150,7 @@ Le gérant choisit les résumés de chaque mesure, et leur présentation.
 - unité-mesure
 - nombre-décimales
 - par jour : date-journée et valeur-nombre
-- par semaine, mois ou année : libellé-période (calculée) et le résultat de chaque type-résumé choisi
+- par semaine, mois ou année : libellé-période (calculée) et le résultat d'un type-résumé, même s'il n'est pas choisi pour la mesure
 
 ### évaluer un retrait
 
