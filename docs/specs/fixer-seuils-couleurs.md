@@ -1,6 +1,6 @@
 # Spec : Fixer les seuils des couleurs
 
-- **Statut :** Implémentée
+- **Statut :** Contrôlée
 - **Issue :** à créer
 - **Mis à jour le :** 2026-12-28
 - **Références :** `EX-10` ([PRD](../prd/produit.md)), [dictionnaire de données](../datamodel/dd.md)
