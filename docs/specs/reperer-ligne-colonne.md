@@ -48,4 +48,4 @@ Le tableau des résumés peut avoir une cinquantaine de colonnes et plus de cent
 
 ## Repères techniques
 
-La page des semaines est déjà proche de sa limite de 2 secondes dans le cas le plus lourd ([differe.md](../differe.md)) : le contour ne doit pas alourdir chaque case. Le rendu s'essaie à la main, car `CLAUDE.md` exclut les tests dans un navigateur.
+La page des semaines était proche de sa limite de 2 secondes dans le cas le plus lourd, avant de se limiter à une année (`CA-16` de [Colorer les valeurs hautes et basses](colorer-valeurs.md)) : le contour ne doit pas alourdir chaque case. Le rendu s'essaie à la main, car `CLAUDE.md` exclut les tests dans un navigateur.

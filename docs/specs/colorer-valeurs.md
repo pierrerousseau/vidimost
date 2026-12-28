@@ -1,6 +1,6 @@
 # Spec : Colorer les valeurs hautes et basses
 
-- **Statut :** Implémentée
+- **Statut :** Contrôlée
 - **Issue :** à créer
 - **Mis à jour le :** 2026-12-28
 - **Références :** `EX-10` ([PRD](../prd/produit.md)), [ADR-0005](../adr/0005-ecrire-l-interface-en-html-avec-peu-de-javascript.md), [dictionnaire de données](../datamodel/dd.md), [style](style-interface.md)

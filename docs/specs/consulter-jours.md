@@ -36,7 +36,7 @@ La page « Résumés » montre les semaines, les mois et les années. Pour revoi
 
 - Saisir ou modifier une valeur dans le tableau : cela se fait sur la page « Journée » (ADR-0005).
 - Les mesures de type texte et le commentaire de la journée.
-- Limiter les semaines à une année : elles restent toutes affichées.
+- Limiter les semaines à une année : c'est fait par le `CA-16` de [Colorer les valeurs hautes et basses](colorer-valeurs.md).
 - Filtrer les colonnes, trier le tableau, l'exporter ou choisir des dates libres.
 
 ## Critères d'acceptation
