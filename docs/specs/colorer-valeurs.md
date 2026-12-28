@@ -48,7 +48,7 @@ Les tableaux de « Résumés » n'affichent que des nombres, alors que le tableu
 ## Hors périmètre
 
 - Fixer l'échelle par des nombres : spec « Fixer les seuils des couleurs ».
-- Reprendre les règles du tableur : spec « Reprendre les couleurs du tableur ».
+- Reprendre les règles du tableur : retiré d'`EX-10`.
 - Proposer le noir : les nombres, écrits en Anthracite, y seraient illisibles.
 - Colorer le graphique « Évolution » ou les champs de la page « Journée ».
 

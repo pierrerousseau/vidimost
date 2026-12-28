@@ -181,7 +181,7 @@ Critères d'acceptation :
 - Une donnée a une seule échelle : un même nombre a la même couleur par jour, semaine, mois ou année, et pour tous ses résumés sauf la progression.
 - La progression garde les couleurs de la donnée, mais elle a sa propre échelle, commune aux semaines, aux mois et aux années. Cette échelle suit toujours les progressions, même si celle de la donnée est fixée par des nombres.
 - Une absence de valeur n'est pas colorée, et se distingue de zéro.
-- Je peux reprendre les règles de couleur du tableur au lieu de les choisir une à une.
+- Retiré le 2026-12-28 : reprendre les règles de couleur du tableur. Les couleurs ont été choisies dans Vidimost avant que cette reprise existe, donc elle n'apporterait plus rien.
 
 ## Contraintes
 

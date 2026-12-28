@@ -53,14 +53,12 @@ Les flux suivent l'ordre chronologique, de la mise en place à la consultation.
 
 #### mesures du tableur (Historien, Gérant)
 
-Les colonnes du tableur deviennent des groupes et des mesures, dans le même ordre. Ses règles de couleur peuvent être reprises (EX-10). Le gérant complète ensuite les autres réglages, que le tableur ne donne pas.
+Les colonnes du tableur deviennent des groupes et des mesures, dans le même ordre. Le gérant complète ensuite les autres réglages, couleurs comprises : les règles de couleur du tableur ne sont pas reprises (EX-10).
 
 - nom-groupe
 - ordre-groupe
 - nom-mesure
 - ordre-mesure
-- couleur-basse, couleur-milieu et couleur-haute
-- seuil-bas, seuil-milieu et seuil-haut
 
 ### définir la saisie
 

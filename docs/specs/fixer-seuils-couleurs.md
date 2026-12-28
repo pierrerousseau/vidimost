@@ -36,7 +36,7 @@ Les couleurs suivent aujourd'hui tout l'historique d'une mesure : sa plus petite
 
 ## Hors périmètre
 
-- Reprendre les nombres des règles du tableur : spec « Reprendre les couleurs du tableur ».
+- Reprendre les nombres des règles du tableur : retiré d'`EX-10`.
 - Fixer l'échelle des progressions, ou des nombres différents selon la période ou le résumé.
 
 ## Critères d'acceptation
