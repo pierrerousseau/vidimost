@@ -126,6 +126,10 @@ td select {
   font-style: italic;
   opacity: 0.7;
 }
+/* Un nombre coupé sans signe se lirait comme un autre nombre. */
+:placeholder-shown {
+  text-overflow: ellipsis;
+}
 /* Une fenêtre large a la place de garder chaque champ à côté de sa liste. */
 @media (min-width: 56rem) {
   #color-form td {

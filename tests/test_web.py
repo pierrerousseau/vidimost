@@ -1038,9 +1038,13 @@ def test_submit_color_choices_saves_thresholds(
 
 
 def read_automatic_labels(html: str) -> dict[str, tuple[str, str]]:
-    """Rend le nom annoncé et le texte gris de chaque champ de nombre."""
+    """Rend le nom annoncé et le texte gris de chaque champ de nombre.
+
+    Le texte gris peut être coupé à l'écran : il doit se retrouver au survol.
+    """
     fields: list[tuple[str, str, str]] = re.findall(
-        r'<input id="(\w+_threshold-\d+)" [^>]*placeholder="(.*?)" aria-label="(.*?)"',
+        r'<input id="(\w+_threshold-\d+)" [^>]*'
+        + r'placeholder="(.*?)" title="\2" aria-label="(.*?)"',
         html,
     )
     return {id: (label, placeholder) for id, placeholder, label in fields}

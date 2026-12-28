@@ -44,7 +44,7 @@
               {% set number_field = "%s-%d" % (threshold_positions[position], measure.id) %}
               {% set automatic_label = automatic_labels[measure.id][threshold_positions[position]] %}
               {# Un lecteur d'écran peut ne pas lire « placeholder » : le nom le répète. #}
-              <input id="{{ number_field }}" name="{{ number_field }}" value="{{ choices[measure.id][threshold_positions[position]] }}" placeholder="{{ automatic_label }}" aria-label="{{ measure_labels[measure.id] }} : {{ position_label }}, nombre ({{ automatic_label }})"{{ error_attributes(number_field, errors[number_field]) }}>
+              <input id="{{ number_field }}" name="{{ number_field }}" value="{{ choices[measure.id][threshold_positions[position]] }}" placeholder="{{ automatic_label }}" title="{{ automatic_label }}" aria-label="{{ measure_labels[measure.id] }} : {{ position_label }}, nombre ({{ automatic_label }})"{{ error_attributes(number_field, errors[number_field]) }}>
               {{ error_message(field, errors[field]) }}
               {{ error_message(number_field, errors[number_field]) }}
             </td>
