@@ -16,6 +16,7 @@ from vidimost.repository import (
     PeriodResults,
     PeriodType,
     SummaryChoice,
+    Thresholds,
     create_group,
     create_measure,
     list_change_ranges,
@@ -23,9 +24,11 @@ from vidimost.repository import (
     list_colored_values,
     list_groups,
     list_measures,
+    list_number_values,
     list_period_results,
     list_periods,
     list_summary_choices,
+    list_thresholds,
     list_tracked_measures,
     list_year_values,
     read_daily_entry,
@@ -365,10 +368,10 @@ def test_update_color_choices_adds_then_removes(
         1: {"low_color": "red", "middle_color": "orange", "high_color": "yellow"},
         3: {"low_color": None, "middle_color": "green", "high_color": "blue"},
     }
-    update_color_choices(filled_connection, choices)
+    update_color_choices(filled_connection, choices, {})
     assert list_color_choices(filled_connection) == choices
     # La mesure 3, absente de la demande, garde ses couleurs.
-    update_color_choices(filled_connection, {1: WHITE})
+    update_color_choices(filled_connection, {1: WHITE}, {})
     assert list_color_choices(filled_connection) == {1: WHITE, 3: choices[3]}
 
 
@@ -378,8 +381,40 @@ def test_update_color_choices_saves_all_or_nothing(
     red: ColorChoice = {"low_color": "red", "middle_color": None, "high_color": None}
     # La mesure 2 est un texte : la base refuse de lui donner une couleur.
     with pytest.raises(sqlite3.IntegrityError):
-        update_color_choices(filled_connection, {1: red, 2: red})
+        update_color_choices(filled_connection, {1: red, 2: red}, {})
     assert list_color_choices(filled_connection) == {1: WHITE, 3: WHITE}
+
+
+def test_update_color_choices_keeps_colors_and_thresholds_together(
+    filled_connection: sqlite3.Connection,
+) -> None:
+    red: ColorChoice = {**WHITE, "low_color": "red"}
+    fixed: Thresholds = {
+        "low_threshold": 6,
+        "middle_threshold": None,
+        "high_threshold": 123456789.012345,
+    }
+    update_color_choices(filled_connection, {1: red}, {1: fixed})
+    assert list_thresholds(filled_connection)[1] == fixed
+    # La base refuse des nombres qui ne vont pas en croissant.
+    wrong: Thresholds = {**fixed, "middle_threshold": 5}
+    with pytest.raises(sqlite3.IntegrityError):
+        update_color_choices(filled_connection, {1: WHITE}, {1: wrong})
+    assert list_color_choices(filled_connection)[1] == red
+    assert list_thresholds(filled_connection)[1] == fixed
+
+
+def test_list_thresholds_includes_white_measures(
+    filled_connection: sqlite3.Connection,
+) -> None:
+    _ = filled_connection.execute(
+        "UPDATE measure SET low_threshold = -0.1, high_threshold = 12.55 WHERE id = 1"
+    )
+    # La mesure 2 est un texte.
+    assert list_thresholds(filled_connection) == {
+        1: {"low_threshold": -0.1, "middle_threshold": None, "high_threshold": 12.55},
+        3: {"low_threshold": None, "middle_threshold": None, "high_threshold": None},
+    }
 
 
 @pytest.mark.parametrize(
@@ -395,8 +430,16 @@ def test_colored_values_leave_out_white_measures(
 ) -> None:
     assert list_colored_values(filled_connection) == {}
     # La mesure 3 n'a aucune valeur.
-    update_color_choices(filled_connection, {1: colors, 3: colors})
+    update_color_choices(filled_connection, {1: colors, 3: colors}, {})
     values = list_colored_values(filled_connection)
+    assert {id: sorted(numbers) for id, numbers in values.items()} == {1: [0, 7.5]}
+
+
+def test_number_values_include_white_measures(
+    filled_connection: sqlite3.Connection,
+) -> None:
+    # La mesure 2 est un texte, et la mesure 3 n'a aucune valeur.
+    values = list_number_values(filled_connection)
     assert {id: sorted(numbers) for id, numbers in values.items()} == {1: [0, 7.5]}
 
 
@@ -580,7 +623,7 @@ def test_change_starts_from_the_last_known_value(
 def choose_change(connection: sqlite3.Connection, measure_id: int) -> None:
     choice: SummaryChoice = {"summary_types": {"change"}, "weight_id": None}
     update_summary_choices(connection, {measure_id: choice})
-    update_color_choices(connection, {measure_id: {**WHITE, "high_color": "red"}})
+    update_color_choices(connection, {measure_id: {**WHITE, "high_color": "red"}}, {})
 
 
 def test_change_range_covers_every_period_type(
@@ -614,11 +657,11 @@ def test_change_range_leaves_out_what_is_not_shown(
 ) -> None:
     # La mesure 3 n'a qu'une valeur, donc aucune progression.
     choose_change(history_connection, 3)
-    update_color_choices(history_connection, {1: {**WHITE, "low_color": "red"}})
+    update_color_choices(history_connection, {1: {**WHITE, "low_color": "red"}}, {})
     assert list_change_ranges(history_connection) == {}
     choose_change(history_connection, 1)
     assert set(list_change_ranges(history_connection)) == {1}
-    update_color_choices(history_connection, {1: WHITE})
+    update_color_choices(history_connection, {1: WHITE}, {})
     assert list_change_ranges(history_connection) == {}
 
 

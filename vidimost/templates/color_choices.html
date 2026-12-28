@@ -8,9 +8,10 @@
       <p role="status">Choix enregistrés.</p>
       {% endif %}
       {% if errors %}
-      <p role="alert">Rien n'a été enregistré : corrigez les couleurs signalées ci-dessous.</p>
+      <p role="alert">Rien n'a été enregistré : corrigez les choix signalés ci-dessous.</p>
       {% endif %}
       {% if measures %}
+      <p>Un nombre écrit à côté d'une couleur fixe la valeur basse, le milieu ou la valeur haute de la mesure. Un champ vide laisse Vidimost suivre ses valeurs, avec le nombre affiché en gris.</p>
       <form id="color-form" method="post" action="{{ url_for('submit_color_choices') }}" autocomplete="off"{% if errors %} data-unsaved{% elif is_saved %} data-saved{% endif %}>
       <table>
         <thead>
@@ -40,7 +41,12 @@
                 <option value="{{ color }}"{% if color == choices[measure.id][position] %} selected{% endif %}>{{ color_label }}</option>
                 {% endfor %}
               </select>
+              {% set number_field = "%s-%d" % (threshold_positions[position], measure.id) %}
+              {% set automatic_label = automatic_labels[measure.id][threshold_positions[position]] %}
+              {# Un lecteur d'écran peut ne pas lire « placeholder » : le nom le répète. #}
+              <input id="{{ number_field }}" name="{{ number_field }}" value="{{ choices[measure.id][threshold_positions[position]] }}" placeholder="{{ automatic_label }}" aria-label="{{ measure_labels[measure.id] }} : {{ position_label }}, nombre ({{ automatic_label }})"{{ error_attributes(number_field, errors[number_field]) }}>
               {{ error_message(field, errors[field]) }}
+              {{ error_message(number_field, errors[number_field]) }}
             </td>
             {% endfor %}
           </tr>

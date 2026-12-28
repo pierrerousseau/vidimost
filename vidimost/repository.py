@@ -64,6 +64,14 @@ class ColorChoice(TypedDict):
     high_color: Color | None
 
 
+class Thresholds(TypedDict):
+    """Nombres fixés pour l'échelle d'une mesure. `None` suit ses valeurs."""
+
+    low_threshold: float | None
+    middle_threshold: float | None
+    high_threshold: float | None
+
+
 class PeriodResults(TypedDict):
     """Résumés d'une mesure sur une période, sans arrondi."""
 
@@ -133,6 +141,10 @@ class PeriodResultsRow(PeriodResults, StartDayRow):
 
 
 class ColorRow(ColorChoice):
+    id: int
+
+
+class ThresholdRow(Thresholds):
     id: int
 
 
@@ -248,6 +260,23 @@ def list_color_choices(connection: sqlite3.Connection) -> dict[int, ColorChoice]
             "low_color": row["low_color"],
             "middle_color": row["middle_color"],
             "high_color": row["high_color"],
+        }
+        for row in rows
+    }
+
+
+def list_thresholds(connection: sqlite3.Connection) -> dict[int, Thresholds]:
+    """Rend les nombres fixés de chaque mesure de type nombre, même sans couleur."""
+    query = """
+        SELECT id, low_threshold, middle_threshold, high_threshold
+        FROM measure WHERE value_type = 'number'
+    """
+    rows = cast(list[ThresholdRow], read_rows(connection, query))
+    return {
+        row["id"]: {
+            "low_threshold": row["low_threshold"],
+            "middle_threshold": row["middle_threshold"],
+            "high_threshold": row["high_threshold"],
         }
         for row in rows
     }
@@ -491,6 +520,13 @@ def list_year_values(
     return dict(values)
 
 
+def group_values(rows: Iterable[NumberRow]) -> dict[int, list[float]]:
+    values: defaultdict[int, list[float]] = defaultdict(list)
+    for row in rows:
+        values[row["measure_id"]].append(row["value"])
+    return dict(values)
+
+
 def list_colored_values(connection: sqlite3.Connection) -> dict[int, list[float]]:
     """Rend tous les nombres de chaque mesure qui a une couleur, sans ordre.
 
@@ -501,10 +537,16 @@ def list_colored_values(connection: sqlite3.Connection) -> dict[int, list[float]
         FROM measure JOIN daily_value ON daily_value.measure_id = measure.id
         WHERE coalesce(low_color, middle_color, high_color) IS NOT NULL
     """
-    values: defaultdict[int, list[float]] = defaultdict(list)
-    for row in cast(list[NumberRow], read_rows(connection, query)):
-        values[row["measure_id"]].append(row["value"])
-    return dict(values)
+    return group_values(cast(list[NumberRow], read_rows(connection, query)))
+
+
+def list_number_values(connection: sqlite3.Connection) -> dict[int, list[float]]:
+    """Rend tous les nombres de chaque mesure, même sans couleur, sans ordre."""
+    query = """
+        SELECT measure_id, number_value AS value
+        FROM daily_value WHERE value_type = 'number'
+    """
+    return group_values(cast(list[NumberRow], read_rows(connection, query)))
 
 
 def list_day_comments(connection: sqlite3.Connection) -> dict[date, str]:
@@ -671,9 +713,14 @@ def update_summary_choices(
 
 
 def update_color_choices(
-    connection: sqlite3.Connection, choices: Mapping[int, ColorChoice]
+    connection: sqlite3.Connection,
+    choices: Mapping[int, ColorChoice],
+    thresholds: Mapping[int, Thresholds],
 ) -> None:
-    """Remplace les couleurs des mesures données, sans toucher à celles des autres."""
+    """Remplace les réglages des mesures données, sans toucher à ceux des autres.
+
+    Les couleurs et les nombres vont ensemble : si l'un est refusé, rien n'est écrit.
+    """
     with connection:
         _ = connection.executemany(
             """
@@ -683,6 +730,22 @@ def update_color_choices(
             [
                 (choice["low_color"], choice["middle_color"], choice["high_color"], id)
                 for id, choice in choices.items()
+            ],
+        )
+        _ = connection.executemany(
+            """
+            UPDATE measure
+            SET low_threshold = ?, middle_threshold = ?, high_threshold = ?
+            WHERE id = ?
+            """,
+            [
+                (
+                    numbers["low_threshold"],
+                    numbers["middle_threshold"],
+                    numbers["high_threshold"],
+                    id,
+                )
+                for id, numbers in thresholds.items()
             ],
         )
 

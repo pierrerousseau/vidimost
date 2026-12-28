@@ -117,6 +117,36 @@ td select {
 #color-form select {
   width: auto;
 }
+#color-form input {
+  width: 8rem;
+}
+/* Se distingue d'un nombre tapé, avec un contraste suffisant pour être lu. */
+::placeholder {
+  color: var(--ink);
+  font-style: italic;
+  opacity: 0.7;
+}
+/* Une fenêtre large a la place de garder chaque champ à côté de sa liste. */
+@media (min-width: 56rem) {
+  #color-form td {
+    white-space: nowrap;
+  }
+}
+/* Quand le champ passe sous la liste, ils ne doivent pas se toucher. */
+#color-form :is(select, input) {
+  margin-block: 0.15rem;
+}
+/* Un message prend la largeur de sa colonne, au lieu de l'élargir. */
+#color-form td [role="alert"] {
+  contain: inline-size;
+  width: auto;
+  white-space: normal;
+}
+@media (max-width: 40rem) {
+  #color-form input {
+    width: 5.75rem;
+  }
+}
 textarea {
   width: 40rem;
 }

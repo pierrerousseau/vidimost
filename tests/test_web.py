@@ -10,6 +10,7 @@ from werkzeug.test import TestResponse
 
 from tests.ods import Value, make_ods
 from vidimost.database import connect
+from vidimost.display import COLOR_THRESHOLDS
 from vidimost.repository import (
     ColorChoice,
     DailyEntry,
@@ -19,6 +20,7 @@ from vidimost.repository import (
     list_days,
     list_groups,
     list_summary_choices,
+    list_thresholds,
     read_daily_entry,
 )
 from vidimost.web import create_app
@@ -897,10 +899,40 @@ def read_colors(database_path: Path) -> dict[int, ColorChoice]:
         return list_color_choices(connection)
 
 
-def make_color_fields(id: int, low: str, middle: str, high: str) -> dict[str, str]:
-    return {f"low_color-{id}": low, f"middle_color-{id}": middle} | {
-        f"high_color-{id}": high
+def read_thresholds(database_path: Path) -> dict[int, tuple[float | None, ...]]:
+    with closing(connect(database_path)) as connection:
+        thresholds = list_thresholds(connection)
+    return {
+        id: (
+            numbers["low_threshold"],
+            numbers["middle_threshold"],
+            numbers["high_threshold"],
+        )
+        for id, numbers in thresholds.items()
     }
+
+
+def make_color_fields(
+    id: int,
+    low: str,
+    middle: str,
+    high: str,
+    thresholds: tuple[str, str, str] = ("", "", ""),
+) -> dict[str, str]:
+    texts = [low, middle, high, *thresholds]
+    positions = [*COLOR_THRESHOLDS, *COLOR_THRESHOLDS.values()]
+    return {
+        f"{position}-{id}": text
+        for position, text in zip(positions, texts, strict=True)
+    }
+
+
+def read_threshold_fields(html: str) -> dict[str, str]:
+    """Rend le contenu des champs de nombre remplis, par nom de champ."""
+    fields: list[tuple[str, str]] = re.findall(
+        r'<input id="\w+_threshold-\d+" name="(.*?)" value="([^"]+)"', html
+    )
+    return dict(fields)
 
 
 def test_colors_are_white_at_first(summary_client: FlaskClient) -> None:
@@ -970,6 +1002,114 @@ def test_submit_color_choices_explains_refusal_and_keeps_input(
         "red",
     ]
     assert read_colors(database_path) == before
+
+
+def test_submit_color_choices_saves_thresholds(
+    summary_client: FlaskClient, database_path: Path
+) -> None:
+    page = "/color-choices"
+    before = read_thresholds(database_path)
+    # La mesure 3 reste blanche : ses nombres serviront avec une couleur.
+    fields = make_color_fields(
+        1, "red", "", "green", ("-1.50", " 0,3", "123456789,012345")
+    ) | make_color_fields(3, "", "", "", ("", "12000", ""))
+    response = submit(summary_client, page, **fields)
+    assert (response.status_code, response.location) == (303, f"{page}?saved=1")
+    changes = {1: (-1.5, 0.3, 123456789.012345), 3: (None, 12000, None)}
+    assert read_thresholds(database_path) == before | changes
+    html = summary_client.get(page).text
+    assert read_threshold_fields(html) == {
+        "low_threshold-1": "-1,5",
+        "middle_threshold-1": "0,3",
+        "high_threshold-1": "123456789,012345",
+        "middle_threshold-3": "12000",
+    }
+    # Renvoyer la page telle qu'elle est affichée ne change rien.
+    colors = read_colors(database_path)
+    shown = make_color_fields(1, "red", "", "green") | make_color_fields(3, "", "", "")
+    shown |= read_threshold_fields(html)
+    assert submit(summary_client, page, **shown).status_code == 303
+    assert read_thresholds(database_path) == before | changes
+    assert read_colors(database_path) == colors
+    # Un champ vidé rend la mesure au calcul automatique.
+    fields = make_color_fields(1, "red", "", "green", ("", " ", "8"))
+    assert submit(summary_client, page, **fields).status_code == 303
+    assert read_thresholds(database_path)[1] == (None, None, 8)
+
+
+def read_automatic_labels(html: str) -> dict[str, tuple[str, str]]:
+    """Rend le nom annoncé et le texte gris de chaque champ de nombre."""
+    fields: list[tuple[str, str, str]] = re.findall(
+        r'<input id="(\w+_threshold-\d+)" [^>]*placeholder="(.*?)" aria-label="(.*?)"',
+        html,
+    )
+    return {id: (label, placeholder) for id, placeholder, label in fields}
+
+
+def test_empty_threshold_shows_the_automatic_number(
+    results_client: FlaskClient,
+) -> None:
+    page = "/color-choices"
+    # « température » vaut -3 et 12,55 ; « pluie », la mesure 10, n'a aucune valeur.
+    labels = read_automatic_labels(results_client.get(page).text)
+    assert len(labels) == 12
+    name = "météo – température"
+    assert [labels[f"{position}_threshold-1"] for position in ("low", "middle")] == [
+        (f"{name} : valeurs basses, nombre (auto : -3)", "auto : -3"),
+        (f"{name} : milieu, nombre (auto : 4,775)", "auto : 4,775"),
+    ]
+    assert labels["high_threshold-10"][1] == "auto : –"
+    # Le milieu suit l'extrême fixé, même si la mesure est blanche.
+    fields = make_color_fields(1, "", "", "", ("10,55", "", ""))
+    assert submit(results_client, page, **fields).status_code == 303
+    labels = read_automatic_labels(results_client.get(page).text)
+    shown = [labels[f"{position}_threshold-1"][1] for position in ("low", "middle")]
+    assert shown == ["auto : -3", "auto : 11,55"]
+
+
+@pytest.mark.parametrize(
+    ("thresholds", "field", "message"),
+    [
+        (
+            ("6", "12;5", "8"),
+            "middle_threshold-1",
+            "« météo – température, milieu » attend un nombre, comme 12,5 ou -3, "
+            + "et non « 12;5 ».",
+        ),
+        (
+            ("6", "7", "7"),
+            "high_threshold-1",
+            "« météo – température, valeurs hautes » : 7 doit être plus grand que 7, "
+            + "le nombre fixé pour « milieu ».",
+        ),
+    ],
+)
+def test_submit_color_choices_refuses_wrong_thresholds(
+    summary_client: FlaskClient,
+    database_path: Path,
+    thresholds: tuple[str, str, str],
+    field: str,
+    message: str,
+) -> None:
+    before = read_colors(database_path), read_thresholds(database_path)
+    typed = make_color_fields(1, "red", "", "", thresholds) | make_color_fields(
+        3, "", "", "blue", ("", "", "9.50")
+    )
+    # La mesure 3 est acceptable : elle n'est pourtant pas enregistrée.
+    response = submit(summary_client, "/color-choices", **typed)
+    assert response.status_code == 422
+    assert "Rien n'a été enregistré" in response.text
+    assert " data-unsaved>" in response.text
+    assert f'<p id="{field}-error" role="alert">{message}</p>' in response.text
+    assert response.text.count('aria-invalid="true"') == 1
+    assert read_threshold_fields(response.text) == {
+        name: text for name, text in typed.items() if "threshold" in name and text
+    }
+    assert re.findall(r'<option value="(\w+)" selected>', response.text) == [
+        "blue",
+        "red",
+    ]
+    assert (read_colors(database_path), read_thresholds(database_path)) == before
 
 
 def test_submit_color_choices_refuses_an_incomplete_measure(
@@ -1358,6 +1498,45 @@ def test_summaries_share_their_shades(results_client: FlaskClient) -> None:
     }
     others = [cell for rows in shown.values() for row in rows for cell in row[2:]]
     assert {shade for _, shade in others} == {""}
+
+
+VIEWS = ("day/2026", "day/2025", "day/2024", "week/2026", "week/2025", "month", "year")
+
+
+def read_view_shades(client: FlaskClient) -> list[tuple[str, str]]:
+    """Rend chaque case de « pas », dans les quatre vues : valeurs et minimums."""
+    pages = [read_shades(client.get(f"/summaries/{view}").text) for view in VIEWS]
+    return [row[0] for rows in pages for row in rows]
+
+
+def read_change_shades(client: FlaskClient) -> list[tuple[str, str]]:
+    views = [view for view in VIEWS if not view.startswith("day")]
+    pages = [read_shades(client.get(f"/summaries/{view}").text) for view in views]
+    return [row[1] for rows in pages for row in rows]
+
+
+def test_every_view_follows_the_thresholds(results_client: FlaskClient) -> None:
+    colors = make_color_fields(3, "red", "", "green")
+    assert submit(results_client, "/color-choices", **colors).status_code == 303
+    changes = read_change_shades(results_client)
+    fixed = make_color_fields(3, "red", "", "green", ("1100", "1160", "1240"))
+    assert submit(results_client, "/color-choices", **fixed).status_code == 303
+    shades = read_view_shades(results_client)
+    # Le même nombre a la même nuance partout, avec ou sans décimale.
+    assert {(text.removesuffix(",0"), shade) for text, shade in shades} == {
+        ("–", ""),
+        ("0", "extreme-red shade-20"),
+        ("1200", "extreme-green shade-10"),
+        ("1230", "extreme-green shade-18"),
+    }
+    # Une progression garde son échelle automatique.
+    assert read_change_shades(results_client) == changes
+    # Une valeur exceptionnelle ne change plus la nuance des autres.
+    fields = {"measure-3": "900000"}
+    assert submit(results_client, "/days/2026-03-13", **fields).status_code == 303
+    after = read_view_shades(results_client)
+    assert ("900000", "extreme-green shade-20") in after
+    assert set(shades) <= set(after)
 
 
 def test_day_shades_follow_corrections(results_client: FlaskClient) -> None:

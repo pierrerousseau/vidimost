@@ -1,6 +1,6 @@
 import pytest
 
-from vidimost.repository import ColorChoice, Measure, SummaryType
+from vidimost.repository import ColorChoice, Measure, SummaryType, Thresholds
 from vidimost.shades import make_value_scale
 from vidimost.summary_table import (
     MeasureHeading,
@@ -25,9 +25,14 @@ HEADING: MeasureHeading = {
     "summary_types": ["mean", "change"],
 }
 COLORS: ColorChoice = {"low_color": "red", "middle_color": None, "high_color": "green"}
+THRESHOLDS: Thresholds = {
+    "low_threshold": None,
+    "middle_threshold": 3,
+    "high_threshold": None,
+}
 SHADING: SummaryShading = {
     "colors": {1: COLORS},
-    "value_scales": {1: make_value_scale([1, 3, 5])},
+    "value_scales": {1: make_value_scale([1, 2, 5], THRESHOLDS)},
     "change_scales": make_change_scales({1: {"lowest": -4, "highest": 1.4}}, [MEASURE]),
 }
 
@@ -36,7 +41,7 @@ SHADING: SummaryShading = {
     ("summary_type", "value", "text", "shade"),
     [
         ("mean", 5, "5", "extreme-green shade-20"),
-        # Le nombre affiché est la médiane : aucun des deux n'est coloré.
+        # Le nombre affiché est celui du milieu : aucun des deux n'est coloré.
         ("mean", 2.6, "3", ""),
         ("mean", 3.4, "3", ""),
         ("min", 1, "1", "extreme-red shade-20"),

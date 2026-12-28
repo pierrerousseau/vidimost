@@ -32,11 +32,14 @@ from vidimost.day_table import make_day_headings, make_day_rows
 from vidimost.display import (
     COLOR_LABELS,
     COLOR_POSITION_LABELS,
+    COLOR_THRESHOLDS,
     PERIOD_TYPE_LABELS,
     RESULT_LABELS,
     SUMMARY_TYPE_LABELS,
     VALUE_TYPE_LABELS,
+    ThresholdPosition,
     find_period_end,
+    format_automatic_number,
     format_day,
     format_value,
     label_measures,
@@ -74,6 +77,7 @@ from vidimost.forms import (
     parse_day_input,
     parse_measure,
     parse_summary_inputs,
+    parse_threshold_inputs,
     read_color_inputs,
     read_day_input,
     read_measure_input,
@@ -87,6 +91,7 @@ from vidimost.repository import (
     PeriodResults,
     PeriodType,
     SummaryType,
+    Thresholds,
     create_group,
     create_measure,
     list_change_ranges,
@@ -96,9 +101,11 @@ from vidimost.repository import (
     list_groups,
     list_measure_values,
     list_measures,
+    list_number_values,
     list_period_results,
     list_periods,
     list_summary_choices,
+    list_thresholds,
     list_tracked_measures,
     list_year_values,
     read_daily_entry,
@@ -106,7 +113,7 @@ from vidimost.repository import (
     update_daily_entry,
     update_summary_choices,
 )
-from vidimost.shades import Scale, make_value_scale
+from vidimost.shades import Scale, find_automatic_numbers, make_value_scale
 from vidimost.spreadsheet import read_sheets
 from vidimost.summary_table import (
     SummaryShading,
@@ -245,6 +252,23 @@ def submit_summary_choices(database_path: Path) -> Response | tuple[str, HTTPSta
     return redirect(url_for("show_summary_choices", saved=1), HTTPStatus.SEE_OTHER)
 
 
+def label_automatic_numbers(
+    connection: sqlite3.Connection, thresholds: Mapping[int, Thresholds]
+) -> dict[int, dict[ThresholdPosition, str]]:
+    values = list_number_values(connection)
+    numbers = {
+        id: find_automatic_numbers(values.get(id, []), fixed)
+        for id, fixed in thresholds.items()
+    }
+    return {
+        id: {
+            position: format_automatic_number(automatic[position])
+            for position in COLOR_THRESHOLDS.values()
+        }
+        for id, automatic in numbers.items()
+    }
+
+
 def render_color_choices(
     connection: sqlite3.Connection,
     inputs: Mapping[int, ColorInput] | None = None,
@@ -252,8 +276,9 @@ def render_color_choices(
 ) -> str:
     groups = list_groups(connection)
     measures = list_number_measures(connection)
+    thresholds = list_thresholds(connection)
     saved_inputs = {
-        id: make_color_input(choice)
+        id: make_color_input(choice, thresholds[id])
         for id, choice in list_color_choices(connection).items()
     }
     return render_template(
@@ -262,8 +287,11 @@ def render_color_choices(
         measures=measures,
         measure_labels=label_measures(groups, measures),
         position_labels=COLOR_POSITION_LABELS,
+        threshold_positions=COLOR_THRESHOLDS,
+        # Après un refus, ce sont encore ceux des réglages enregistrés.
+        automatic_labels=label_automatic_numbers(connection, thresholds),
         color_labels=COLOR_LABELS,
-        # Une mesure créée depuis l'ouverture de la page garde ses couleurs.
+        # Une mesure créée depuis l'ouverture de la page garde ses réglages.
         choices=saved_inputs | dict(inputs or {}),
         errors=errors or {},
         # Ajouté à l'adresse par `submit_color_choices`.
@@ -285,7 +313,9 @@ def submit_color_choices(database_path: Path) -> Response | tuple[str, HTTPStatu
         if errors:
             page = render_color_choices(connection, inputs, errors)
             return page, HTTPStatus.UNPROCESSABLE_ENTITY
-        update_color_choices(connection, parse_color_inputs(inputs))
+        update_color_choices(
+            connection, parse_color_inputs(inputs), parse_threshold_inputs(inputs)
+        )
     return redirect(url_for("show_color_choices", saved=1), HTTPStatus.SEE_OTHER)
 
 
@@ -306,8 +336,9 @@ def list_shown_results(
 
 def list_value_scales(connection: sqlite3.Connection) -> dict[int, Scale]:
     """Se sert de tout l'historique, pour qu'un nombre ait la même nuance partout."""
+    thresholds = list_thresholds(connection)
     return {
-        id: make_value_scale(values)
+        id: make_value_scale(values, thresholds[id])
         for id, values in list_colored_values(connection).items()
     }
 

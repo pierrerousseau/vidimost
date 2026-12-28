@@ -4,6 +4,7 @@ import pytest
 
 from vidimost.display import (
     find_period_start,
+    format_automatic_number,
     format_day,
     format_number,
     format_period,
@@ -28,6 +29,21 @@ from vidimost.repository import PeriodType, SummaryType
 )
 def test_format_number(value: float, expected: str) -> None:
     assert format_number(value) == expected
+
+
+@pytest.mark.parametrize(
+    ("value", "expected"),
+    [
+        (4.2, "auto : 4,2"),
+        (-12000, "auto : -12000"),
+        (0, "auto : 0"),
+        # Python calcule 0,15000000000000002.
+        ((0.1 + 0.2) / 2, "auto : 0,15"),
+        (None, "auto : –"),
+    ],
+)
+def test_format_automatic_number(value: float | None, expected: str) -> None:
+    assert format_automatic_number(value) == expected
 
 
 @pytest.mark.parametrize(

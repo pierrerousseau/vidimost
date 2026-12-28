@@ -3,12 +3,15 @@
 import re
 from collections.abc import Collection, Mapping, Sequence
 from datetime import date
+from itertools import pairwise
 from typing import TypedDict
 
 from vidimost.display import (
     COLOR_LABELS,
     COLOR_POSITION_LABELS,
+    COLOR_THRESHOLDS,
     SUMMARY_TYPE_LABELS,
+    format_number,
 )
 from vidimost.repository import (
     Color,
@@ -18,6 +21,7 @@ from vidimost.repository import (
     NewMeasure,
     SimpleSummaryType,
     SummaryChoice,
+    Thresholds,
 )
 
 # Limites du modèle de données.
@@ -65,6 +69,10 @@ class ColorInput(TypedDict):
     low_color: str
     middle_color: str
     high_color: str
+    # Un nombre fixé, ou un texte vide pour suivre les valeurs de la mesure.
+    low_threshold: str
+    middle_threshold: str
+    high_threshold: str
 
 
 # Formulaire de mesure avant toute saisie.
@@ -308,12 +316,19 @@ def parse_summary_inputs(
     }
 
 
-def make_color_input(choice: ColorChoice) -> ColorInput:
+def format_threshold(threshold: float | None) -> str:
+    return "" if threshold is None else format_number(threshold)
+
+
+def make_color_input(choice: ColorChoice, thresholds: Thresholds) -> ColorInput:
     """Permet à la page d'afficher de la même façon un choix enregistré ou refusé."""
     return {
         "low_color": choice["low_color"] or "",
         "middle_color": choice["middle_color"] or "",
         "high_color": choice["high_color"] or "",
+        "low_threshold": format_threshold(thresholds["low_threshold"]),
+        "middle_threshold": format_threshold(thresholds["middle_threshold"]),
+        "high_threshold": format_threshold(thresholds["high_threshold"]),
     }
 
 
@@ -322,17 +337,21 @@ def read_color_inputs(
 ) -> dict[int, ColorInput]:
     """Ne rend que les mesures présentes dans le formulaire.
 
-    La page envoie toujours les trois listes d'une mesure : s'il en manque une, la
-    demande est refusée, plutôt que d'effacer une couleur sans le dire.
+    La page envoie toujours les trois listes et les trois nombres d'une mesure : s'il
+    en manque un, la demande est refusée, plutôt que d'effacer un choix sans le dire.
     """
+    positions = [*COLOR_THRESHOLDS, *COLOR_THRESHOLDS.values()]
     return {
         id: {
             "low_color": fields[f"low_color-{id}"],
             "middle_color": fields[f"middle_color-{id}"],
             "high_color": fields[f"high_color-{id}"],
+            "low_threshold": fields[f"low_threshold-{id}"],
+            "middle_threshold": fields[f"middle_threshold-{id}"],
+            "high_threshold": fields[f"high_threshold-{id}"],
         }
         for id in (measure["id"] for measure in measures)
-        if any(f"{position}-{id}" in fields for position in COLOR_POSITION_LABELS)
+        if any(f"{position}-{id}" in fields for position in positions)
     }
 
 
@@ -341,18 +360,56 @@ def parse_color(text: str) -> Color | None:
     return next((color for color in COLOR_LABELS if color == text), None)
 
 
+def check_colors(label: str, color_input: ColorInput) -> dict[str, str]:
+    """Rend le message à afficher pour chaque couleur refusée."""
+    return {
+        position: (
+            f"« {label} », {position_label} : "
+            f"la couleur « {color_input[position]} » n'existe pas."
+        )
+        for position, position_label in COLOR_POSITION_LABELS.items()
+        if color_input[position] and parse_color(color_input[position]) is None
+    }
+
+
+def check_thresholds(label: str, color_input: ColorInput) -> dict[str, str]:
+    """Rend le message à afficher pour chaque nombre refusé."""
+    # Dans l'ordre croissant attendu, sans les champs vides.
+    numbers = [
+        (position, COLOR_POSITION_LABELS[color_position], text)
+        for color_position, position in COLOR_THRESHOLDS.items()
+        if (text := color_input[position].strip())
+    ]
+    errors = {
+        position: error
+        for position, position_label, text in numbers
+        if (error := check_number(f"{label}, {position_label}", text))
+    }
+    if errors:
+        return errors
+    return {
+        position: (
+            f"« {label}, {position_label} » : {text} doit être plus grand que "
+            f"{lower_text}, le nombre fixé pour « {lower_label} »."
+        )
+        for (_, lower_label, lower_text), (position, position_label, text) in pairwise(
+            numbers
+        )
+        if parse_number(text) <= parse_number(lower_text)
+    }
+
+
 def check_color_inputs(
     inputs: Mapping[int, ColorInput], measure_labels: Mapping[int, str]
 ) -> dict[str, str]:
     """Rend le message à afficher pour chaque champ refusé."""
     return {
-        f"{position}-{id}": (
-            f"« {measure_labels[id]} », {label} : "
-            f"la couleur « {color_input[position]} » n'existe pas."
-        )
+        f"{position}-{id}": error
         for id, color_input in inputs.items()
-        for position, label in COLOR_POSITION_LABELS.items()
-        if color_input[position] and parse_color(color_input[position]) is None
+        for position, error in (
+            check_colors(measure_labels[id], color_input)
+            | check_thresholds(measure_labels[id], color_input)
+        ).items()
     }
 
 
@@ -363,6 +420,22 @@ def parse_color_inputs(inputs: Mapping[int, ColorInput]) -> dict[int, ColorChoic
             "low_color": parse_color(color_input["low_color"]),
             "middle_color": parse_color(color_input["middle_color"]),
             "high_color": parse_color(color_input["high_color"]),
+        }
+        for id, color_input in inputs.items()
+    }
+
+
+def parse_threshold(text: str) -> float | None:
+    return parse_number(text.strip()) if text.strip() else None
+
+
+def parse_threshold_inputs(inputs: Mapping[int, ColorInput]) -> dict[int, Thresholds]:
+    """Suppose des nombres acceptés par `check_color_inputs`."""
+    return {
+        id: {
+            "low_threshold": parse_threshold(color_input["low_threshold"]),
+            "middle_threshold": parse_threshold(color_input["middle_threshold"]),
+            "high_threshold": parse_threshold(color_input["high_threshold"]),
         }
         for id, color_input in inputs.items()
     }

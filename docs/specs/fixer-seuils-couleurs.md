@@ -1,6 +1,6 @@
 # Spec : Fixer les seuils des couleurs
 
-- **Statut :** Validée
+- **Statut :** Implémentée
 - **Issue :** à créer
 - **Mis à jour le :** 2026-12-28
 - **Références :** `EX-10` ([PRD](../prd/produit.md)), [dictionnaire de données](../datamodel/dd.md)
@@ -41,18 +41,18 @@ Les couleurs suivent aujourd'hui tout l'historique d'une mesure : sa plus petite
 
 ## Critères d'acceptation
 
-- [ ] **CA-1 :** Quand je fixe des nombres pour plusieurs mesures et que j'enregistre une fois, alors une confirmation s'affiche, et ils sont encore là, sans arrondi, après un redémarrage.
-- [ ] **CA-2 :** Quand une mesure va de rouge à vert avec 6, 7 et 8 fixés, alors 6 et 4 ont la teinte extrême rouge, 7 est blanc, 7,5 est à mi-chemin entre blanc et vert, et 8 et 12 ont la teinte extrême verte.
-- [ ] **CA-3 :** Quand les trois nombres sont fixés et qu'une valeur exceptionnelle est ajoutée, alors les autres cases gardent leur nuance.
-- [ ] **CA-4 :** Quand un seul nombre est fixé, ou que la médiane n'est pas entre les extrêmes, alors les autres nombres suivent les règles ci-dessus.
-- [ ] **CA-5 :** Quand un extrême fixé est au-delà de toutes les valeurs, alors toutes les cases ont la teinte la plus marquée de ce côté.
-- [ ] **CA-6 :** Quand un champ est vide, alors la page montre le nombre automatique utilisé, ou un tiret si la mesure n'a aucune valeur.
-- [ ] **CA-7 :** Quand je vide un champ et que j'enregistre, alors la mesure suit de nouveau son historique à cette position.
-- [ ] **CA-8 :** Quand un nombre est mal écrit, trop long ou mal ordonné, alors rien n'est enregistré, un message nomme la mesure, et toute ma saisie est conservée, couleurs comprises.
-- [ ] **CA-9 :** Quand des nombres sont fixés, alors les progressions gardent exactement leurs nuances, et un même nombre a la même nuance dans les quatre vues.
-- [ ] **CA-10 :** Quand j'utilise la page au clavier ou avec un lecteur d'écran, alors tout est accessible, et chaque champ annonce sa mesure, sa position et son nombre automatique.
-- [ ] **CA-11 :** Quand une mesure est créée entre-temps, que la demande vient d'un autre site ou que je quitte la page avec un nombre non enregistré, alors la page se comporte comme aujourd'hui.
-- [ ] **CA-12 :** Quand la base contient trois ans de journées et 50 mesures, alors la page de choix et les quatre vues s'affichent en moins de 2 secondes.
+- [x] **CA-1 :** Quand je fixe des nombres pour plusieurs mesures et que j'enregistre une fois, alors une confirmation s'affiche, et ils sont encore là, sans arrondi, après un redémarrage.
+- [x] **CA-2 :** Quand une mesure va de rouge à vert avec 6, 7 et 8 fixés, alors 6 et 4 ont la teinte extrême rouge, 7 est blanc, 7,5 est à mi-chemin entre blanc et vert, et 8 et 12 ont la teinte extrême verte.
+- [x] **CA-3 :** Quand les trois nombres sont fixés et qu'une valeur exceptionnelle est ajoutée, alors les autres cases gardent leur nuance.
+- [x] **CA-4 :** Quand un seul nombre est fixé, ou que la médiane n'est pas entre les extrêmes, alors les autres nombres suivent les règles ci-dessus.
+- [x] **CA-5 :** Quand un extrême fixé est au-delà de toutes les valeurs, alors toutes les cases ont la teinte la plus marquée de ce côté.
+- [x] **CA-6 :** Quand un champ est vide, alors la page montre le nombre automatique utilisé, ou un tiret si la mesure n'a aucune valeur.
+- [x] **CA-7 :** Quand je vide un champ et que j'enregistre, alors la mesure suit de nouveau son historique à cette position.
+- [x] **CA-8 :** Quand un nombre est mal écrit, trop long ou mal ordonné, alors rien n'est enregistré, un message nomme la mesure, et toute ma saisie est conservée, couleurs comprises.
+- [x] **CA-9 :** Quand des nombres sont fixés, alors les progressions gardent exactement leurs nuances, et un même nombre a la même nuance dans les quatre vues.
+- [x] **CA-10 :** Quand j'utilise la page au clavier ou avec un lecteur d'écran, alors tout est accessible, et chaque champ annonce sa mesure, sa position et son nombre automatique.
+- [x] **CA-11 :** Quand une mesure est créée entre-temps, que la demande vient d'un autre site ou que je quitte la page avec un nombre non enregistré, alors la page se comporte comme aujourd'hui.
+- [x] **CA-12 :** Quand la base contient trois ans de journées et 50 mesures, alors la page de choix et les quatre vues s'affichent en moins de 2 secondes.
 
 ## Repères techniques
 

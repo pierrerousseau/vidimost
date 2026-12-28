@@ -38,7 +38,11 @@ La page « Choix des couleurs », accessible depuis « Mesures », colore les ca
 
 La couleur est la plus marquée pour la plus petite et la plus grande valeur de la mesure, sur tout votre historique. Elle pâlit vers le milieu, qui est la médiane : la moitié des valeurs sont en dessous, l'autre moitié au-dessus. Un même nombre a la même couleur par jour, semaine, mois ou année.
 
-La progression a sa propre échelle, avec zéro au milieu. Elle est commune aux semaines, aux mois et aux années.
+À côté de chaque couleur, vous pouvez écrire un nombre pour fixer vous-même la valeur basse, le milieu ou la valeur haute, selon vos objectifs. Avec 6, 7 et 8, une valeur de 6 ou moins a la couleur basse la plus marquée, et une valeur de 8 ou plus la couleur haute la plus marquée. Une valeur exceptionnelle ne fait alors plus pâlir les autres.
+
+Un champ vide laisse le calcul automatique, dont le résultat est affiché en gris. Vous pouvez donc ne fixer qu'un seul nombre, et vider un champ pour revenir en arrière. Les nombres fixés doivent aller en croissant.
+
+La progression a sa propre échelle, avec zéro au milieu. Elle est commune aux semaines, aux mois et aux années, et les nombres fixés ne la changent pas.
 
 ## Consulter les résumés
 

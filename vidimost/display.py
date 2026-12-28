@@ -18,6 +18,8 @@ from vidimost.repository import (
 
 # Place d'une couleur dans les valeurs d'une mesure, nommée comme dans `ColorChoice`.
 type ColorPosition = Literal["low_color", "middle_color", "high_color"]
+# La même place, pour un nombre fixé, nommée comme dans `Thresholds`.
+type ThresholdPosition = Literal["low_threshold", "middle_threshold", "high_threshold"]
 
 # Noms écrits ici, car ceux de Python dépendent de la langue de la machine.
 WEEKDAYS = ("lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi", "dimanche")
@@ -61,6 +63,12 @@ COLOR_POSITION_LABELS: dict[ColorPosition, str] = {
     "middle_color": "milieu",
     "high_color": "valeurs hautes",
 }
+# Champ du nombre qui suit chaque liste de couleurs, dans la même colonne.
+COLOR_THRESHOLDS: dict[ColorPosition, ThresholdPosition] = {
+    "low_color": "low_threshold",
+    "middle_color": "middle_threshold",
+    "high_color": "high_threshold",
+}
 # Affiché quand un résumé n'a pas de résultat, pour le distinguer de zéro.
 NO_RESULT = "–"
 # Chiffres fiables d'un résultat. Les suivants viennent de son écriture en binaire :
@@ -71,6 +79,13 @@ RELIABLE_DIGITS = 15
 def format_number(value: float) -> str:
     """Passe par `Decimal`, car Python écrit « 1e-05 » pour un très petit nombre."""
     return f"{Decimal(repr(value)).normalize():f}".replace(".", ",")
+
+
+def format_automatic_number(value: float | None) -> str:
+    """Écarte les chiffres dus au calcul : la médiane de 0,1 et 0,2 est « 0,15 »."""
+    if value is None:
+        return f"auto : {NO_RESULT}"
+    return f"auto : {format_number(float(f'{value:.{RELIABLE_DIGITS}g}'))}"
 
 
 def format_value(value: float | str) -> str:

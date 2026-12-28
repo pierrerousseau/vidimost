@@ -15,6 +15,7 @@ from vidimost.forms import (
     parse_day_input,
     parse_measure,
     parse_summary_inputs,
+    parse_threshold_inputs,
     read_color_inputs,
     read_day_input,
     read_measure_input,
@@ -279,8 +280,14 @@ def test_check_summary_inputs_explains_refusal(weight_id: str, message: str) -> 
     assert errors == {1: f"« météo – température »{message}"}
 
 
+COLOR_FIELDS = {
+    **{"low_color-1": "", "middle_color-1": "", "high_color-1": ""},
+    **{"low_threshold-1": "", "middle_threshold-1": "", "high_threshold-1": ""},
+}
+
+
 def test_color_inputs_become_choices() -> None:
-    fields = {"low_color-1": "red", "middle_color-1": "", "high_color-1": "green"}
+    fields = COLOR_FIELDS | {"low_color-1": "red", "high_color-1": "green"}
     # La mesure 9 n'existe pas.
     inputs = read_color_inputs(fields | {"low_color-9": "red"}, MEASURES)
     assert check_color_inputs(inputs, {1: "météo – température"}) == {}
@@ -289,16 +296,83 @@ def test_color_inputs_become_choices() -> None:
     }
 
 
-def test_read_color_inputs_needs_the_three_colors() -> None:
+@pytest.mark.parametrize("missing", COLOR_FIELDS)
+def test_read_color_inputs_needs_every_field(missing: str) -> None:
+    fields = {name: text for name, text in COLOR_FIELDS.items() if name != missing}
     with pytest.raises(KeyError):
-        _ = read_color_inputs({"high_color-1": "red"}, MEASURES)
+        _ = read_color_inputs(fields, MEASURES)
 
 
 @pytest.mark.parametrize("color", ["violet", "rouge", "RED", " "])
 def test_check_color_inputs_explains_refusal(color: str) -> None:
-    fields = {"low_color-1": "red", "middle_color-1": "", "high_color-1": color}
+    fields = COLOR_FIELDS | {"low_color-1": "red", "high_color-1": color}
     inputs = read_color_inputs(fields, MEASURES)
     assert check_color_inputs(inputs, {1: "météo – température"}) == {
         "high_color-1": "« météo – température », valeurs hautes : "
         + f"la couleur « {color} » n'existe pas."
     }
+
+
+def check_threshold_texts(low: str, middle: str, high: str) -> dict[str, str]:
+    fields = COLOR_FIELDS | {
+        "low_threshold-1": low,
+        "middle_threshold-1": middle,
+        "high_threshold-1": high,
+    }
+    return check_color_inputs(read_color_inputs(fields, MEASURES), {1: "pluie"})
+
+
+@pytest.mark.parametrize(
+    ("texts", "numbers"),
+    [
+        (("6", "7", "8"), (6, 7, 8)),
+        ((" -1,50 ", "", "0.25"), (-1.5, None, 0.25)),
+        (("", "-0", ""), (None, 0, None)),
+        # Se comparent comme des nombres, et non comme des textes.
+        (("9", "10", "100"), (9, 10, 100)),
+        (("", "", "123456789,012345"), (None, None, 123456789.012345)),
+        ((" ", "", ""), (None, None, None)),
+    ],
+)
+def test_threshold_inputs_become_numbers(
+    texts: tuple[str, str, str], numbers: tuple[float | None, ...]
+) -> None:
+    names = ("low_threshold-1", "middle_threshold-1", "high_threshold-1")
+    fields = COLOR_FIELDS | dict(zip(names, texts, strict=True))
+    inputs = read_color_inputs(fields, MEASURES)
+    assert check_threshold_texts(*texts) == {}
+    assert tuple(parse_threshold_inputs(inputs)[1].values()) == numbers
+
+
+@pytest.mark.parametrize(
+    ("texts", "errors"),
+    [
+        (
+            ("12;5", "7", "1234567890,123456"),
+            {
+                "low_threshold-1": "« pluie, valeurs basses » attend un nombre, "
+                + "comme 12,5 ou -3, et non « 12;5 ».",
+                "high_threshold-1": "« pluie, valeurs hautes » dépasse 15 chiffres.",
+            },
+        ),
+        (
+            ("8", "7,5", "9"),
+            {
+                "middle_threshold-1": "« pluie, milieu » : 7,5 doit être plus grand "
+                + "que 8, le nombre fixé pour « valeurs basses »."
+            },
+        ),
+        # Deux nombres égaux, même écrits autrement ou séparés par un champ vide.
+        (
+            ("5,0", "", "5"),
+            {
+                "high_threshold-1": "« pluie, valeurs hautes » : 5 doit être plus "
+                + "grand que 5,0, le nombre fixé pour « valeurs basses »."
+            },
+        ),
+    ],
+)
+def test_check_thresholds_explains_refusal(
+    texts: tuple[str, str, str], errors: dict[str, str]
+) -> None:
+    assert check_threshold_texts(*texts) == errors
