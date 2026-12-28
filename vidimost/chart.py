@@ -16,6 +16,8 @@ HEIGHT = 400
 MARGIN_TOP = 40
 MARGIN_RIGHT = 45
 MARGIN_BOTTOM = 40
+# Une date est centrée sur son repère : la moitié dépasse aussi du bord gauche.
+MARGIN_LEFT_MIN = MARGIN_RIGHT
 # Place d'un caractère d'une graduation, et espace qui la sépare de la courbe.
 CHARACTER_WIDTH = 9
 LABEL_GAP = 20
@@ -123,7 +125,8 @@ def make_chart(points: Sequence[Point]) -> Chart:
     first, last = points[0]["day"], points[-1]["day"]
     date_bounds = first.toordinal(), last.toordinal()
     ticks = [(value, format_number(value)) for value in list_value_ticks(*value_bounds)]
-    left = LABEL_GAP + CHARACTER_WIDTH * max(len(label) for _, label in ticks)
+    label_length = max(len(label) for _, label in ticks)
+    left = max(MARGIN_LEFT_MIN, LABEL_GAP + CHARACTER_WIDTH * label_length)
 
     def place_date(day: date) -> float:
         return scale(day.toordinal(), date_bounds, (left, WIDTH - MARGIN_RIGHT))

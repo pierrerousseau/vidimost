@@ -3,6 +3,7 @@ from datetime import date, timedelta
 import pytest
 
 from vidimost.chart import (
+    CHARACTER_WIDTH,
     HEIGHT,
     MARGIN_BOTTOM,
     MARGIN_RIGHT,
@@ -87,6 +88,14 @@ def test_single_day_is_in_the_middle() -> None:
     middle = pytest.approx((chart["left"] + RIGHT) / 2, abs=0.1)
     assert [plotted["x"] for plotted in chart["points"]] == [middle]
     assert chart["date_ticks"] == [{"position": middle, "label": "2026-03-09"}]
+
+
+def test_first_date_fits_before_the_curve() -> None:
+    # Une date est centrée sur son repère, et celle-ci est au bord gauche.
+    chart = chart_days(1, 4)
+    label = chart["date_ticks"][0]["label"]
+    assert label == "2026-03-09"
+    assert chart["left"] >= len(label) * CHARACTER_WIDTH / 2
 
 
 def test_long_labels_push_the_curve() -> None:
