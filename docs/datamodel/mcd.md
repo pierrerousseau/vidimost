@@ -1,6 +1,6 @@
 # Modèle conceptuel de données
 
-Statut : validé · Mis à jour le 2026-12-27
+Statut : validé · Mis à jour le 2026-12-28
 
 S'appuie sur le [MCC](mcc.md) et le [dictionnaire de données](dd.md).
 
@@ -11,7 +11,7 @@ L'identifiant de chaque entité est précédé de ◆. Les cardinalités se lise
 ```mermaid
 flowchart LR
     GROUPE["<b>Groupe</b><br/>◆ id-groupe<br/>nom-groupe<br/>ordre-groupe"]
-    MESURE["<b>Mesure</b><br/>◆ id-mesure<br/>nom-mesure<br/>ordre-mesure<br/>mesure-suivie<br/>type-mesure<br/>unité-mesure<br/>nombre-décimales"]
+    MESURE["<b>Mesure</b><br/>◆ id-mesure<br/>nom-mesure<br/>ordre-mesure<br/>mesure-suivie<br/>type-mesure<br/>unité-mesure<br/>nombre-décimales<br/>couleur-basse<br/>couleur-milieu<br/>couleur-haute<br/>seuil-bas<br/>seuil-milieu<br/>seuil-haut"]
     RESUME["<b>Résumé</b><br/>◆ type-résumé"]
     JOURNEE["<b>Journée</b><br/>◆ date-journée<br/>commentaire-journée"]
     PERIODE["<b>Période</b><br/>◆ type-période<br/>◆ début-période<br/>commentaire-période"]
@@ -37,7 +37,7 @@ flowchart LR
 | Entité | Identifiant | Propriétés |
 |---|---|---|
 | Groupe | id-groupe | nom-groupe, ordre-groupe |
-| Mesure | id-mesure | nom-mesure, ordre-mesure, mesure-suivie, type-mesure, unité-mesure, nombre-décimales |
+| Mesure | id-mesure | nom-mesure, ordre-mesure, mesure-suivie, type-mesure, unité-mesure, nombre-décimales, couleur-basse, couleur-milieu, couleur-haute, seuil-bas, seuil-milieu, seuil-haut |
 | Résumé | type-résumé | - |
 | Journée | date-journée | commentaire-journée |
 | Période | type-période et début-période | commentaire-période |
@@ -65,9 +65,15 @@ Valeurs :
 Mesures :
 
 - nom-mesure est unique dans son groupe, et nom-groupe est unique.
-- unité-mesure, nombre-décimales et les résumés ne concernent que les mesures de type nombre.
+- unité-mesure, nombre-décimales, les couleurs, les seuils et les résumés ne concernent que les mesures de type nombre.
 - Le résumé « moyenne pondérée » ne peut être choisi que si la mesure a un poids.
 - Le poids est une autre mesure, de type nombre.
+
+Couleurs :
+
+- Chaque couleur et chaque seuil est facultatif et indépendant des autres. Une couleur absente est présentée comme « blanc ».
+- Les seuils présents vont en croissant, sans égalité : seuil-bas, seuil-milieu, puis seuil-haut.
+- Les couleurs et les seuils dépendent de la mesure seule, et non d'un résumé ou d'une période : un même nombre a la même couleur partout. Seule la progression a une autre échelle, qui se calcule et n'a pas de seuils.
 
 Suppressions :
 
