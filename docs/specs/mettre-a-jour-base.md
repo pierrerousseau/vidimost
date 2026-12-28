@@ -1,6 +1,6 @@
 # Spec : Mettre à jour une base existante sans risque
 
-- **Statut :** Implémentée
+- **Statut :** Contrôlée
 - **Issue :** à créer
 - **Mis à jour le :** 2026-12-28
 - **Références :** `EX-10` ([PRD](../prd/produit.md)), [ADR-0004](../adr/0004-stocker-les-donnees-dans-sqlite.md), [ADR-0006](../adr/0006-acceder-aux-donnees-en-sql-direct.md), [ADR-0007](../adr/0007-garder-les-donnees-dans-data.md), [modèle physique](../datamodel/mpd.md)
