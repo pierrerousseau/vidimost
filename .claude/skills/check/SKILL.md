@@ -69,7 +69,7 @@ Les cases cochées et les statuts `Implémentée` ou `Contrôlée` sont des affi
 
   ```bash
   VIDIMOST_DB="$(mktemp -d)/essai.db" uv run python -c \
-    'import sys; from vidimost import cli; cli.PORT = int(sys.argv[1]); sys.exit(cli.main())' <port>
+    'import sys; from vidimost import cli; cli.PORT = int(sys.argv.pop(1)); sys.exit(cli.main())' <port>
   ```
 
   N'envoie rien avant d'avoir lu « Vidimost est ouvert à l'adresse » avec ton port dans sa sortie : si le port est pris, il s'arrête et tes requêtes iraient à un autre programme. Arrête-le à la fin.
