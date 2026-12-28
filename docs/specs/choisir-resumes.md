@@ -37,7 +37,7 @@ Une mesure est créée ou importée sans aucun résumé, et rien ne permet encor
 ## Hors périmètre
 
 - Calculer et afficher les résumés : spec « Consulter les résumés par semaine, mois et année ».
-- Changer le nombre de décimales, le nom, l'unité ou l'ordre d'une mesure, ou cesser de la suivre : spec « Modifier et ordonner ses mesures ».
+- Changer le nombre de décimales, le nom, l'unité ou l'ordre d'une mesure, ou cesser de la suivre : specs « Modifier ses mesures et ses groupes » et « Ordonner ses mesures et ses groupes ».
 - Refuser la suppression d'une mesure qui sert de poids : spec « Supprimer une mesure ou un groupe ».
 - Choisir les résumés dès la création ou l'import d'une mesure.
 
