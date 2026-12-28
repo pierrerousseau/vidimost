@@ -1,6 +1,6 @@
 # Spec : Voir l'évolution d'une mesure
 
-- **Statut :** Implémentée
+- **Statut :** Contrôlée
 - **Issue :** à créer
 - **Mis à jour le :** 2026-12-28
 - **Références :** `EX-06`, `EX-01` (unité dans les graphiques) ([PRD](../prd/produit.md)), [ADR-0008](../adr/0008-dessiner-les-graphiques-en-svg-cote-serveur.md), [dictionnaire de données](../datamodel/dd.md)
