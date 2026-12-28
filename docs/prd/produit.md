@@ -1,6 +1,6 @@
 # PRD : Vidimost
 
-Statut : validé · Mis à jour le 2026-12-27
+Statut : validé · Mis à jour le 2026-12-28
 
 ## Résumé
 
@@ -47,6 +47,7 @@ Une personne seule, qui pratique le suivi de soi (*quantified self*), saisit ses
 - Visualisation de l'évolution
 - Commentaires sur une journée ou une période
 - Reprise de l'historique du tableur
+- Couleurs des valeurs hautes et basses dans les tableaux
 
 ### Plus tard
 
@@ -163,6 +164,23 @@ Critères d'acceptation :
 
 - Je peux écrire, modifier et effacer un commentaire sur toute période résumée.
 - Le commentaire est affiché avec le résumé de la période.
+
+### EX-10 : Colorer les valeurs hautes et basses (important)
+
+En tant que personne qui suit ses données, je veux que les cases des tableaux se colorent selon leur valeur afin de repérer d'un coup d'œil les périodes hautes et basses.
+
+Le tableur actuel le fait déjà. Ses quatre onglets en usage ont 179 règles, toutes des dégradés, dont 159 à trois couleurs.
+
+Critères d'acceptation :
+
+- Pour chaque donnée de type nombre, je peux choisir une couleur pour les valeurs basses et une autre pour les valeurs hautes, ou n'en choisir aucune. Selon la donnée, une valeur haute peut ainsi être une bonne ou une mauvaise nouvelle.
+- Les couleurs d'une donnée sont les mêmes par jour, semaine, mois et année.
+- La couleur est pâle près du milieu et plus marquée aux extrêmes. Le nombre reste lisible dans tous les cas.
+- Les extrêmes suivent les valeurs de la donnée sans réglage de ma part. Je peux aussi les fixer par des nombres.
+- Une donnée a une seule échelle : un même nombre a la même couleur par jour, semaine, mois ou année, et pour tous ses résumés sauf la progression.
+- La progression garde les couleurs de la donnée, mais ses extrêmes suivent toujours ses propres valeurs, même si ceux de la donnée sont fixés par des nombres.
+- Une absence de valeur n'est pas colorée, et se distingue de zéro.
+- Je peux reprendre les règles de couleur du tableur au lieu de les choisir une à une.
 
 ## Contraintes
 
