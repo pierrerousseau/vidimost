@@ -1,0 +1,85 @@
+{% extends "base.html" %}
+{% set menu_entry = "measures" %}
+{% from "fields.html" import error_attributes, error_message %}
+{% block title %}Modifier les mesures{% endblock %}
+{% macro table_field(field, label, value) %}
+<input id="{{ field }}" name="{{ field }}" value="{{ value }}" aria-label="{{ label }}"{{ error_attributes(field, errors[field]) }}>
+{%- endmacro %}
+{% block content %}
+      <h1>Modifier les mesures</h1>
+      {% if is_saved %}
+      <p role="status">Modifications enregistrées.</p>
+      {% endif %}
+      {% if errors %}
+      <p role="alert">Rien n'a été enregistré : corrigez les champs signalés ci-dessous.</p>
+      {% endif %}
+      {% if groups %}
+      <p>Une mesure qui n'est plus suivie disparaît de la page « Journée ». Elle garde ses valeurs et reste dans les autres pages.</p>
+      <p class="warning">L'import reconnaît une mesure à son groupe et à son nom. Si vous changez l'un des deux ici, changez-le aussi dans le tableur : sinon, le prochain import créera la mesure en double.</p>
+      <form id="settings-form" method="post" action="{{ url_for('submit_measure_settings') }}" autocomplete="off"{% if errors %} data-unsaved{% elif is_saved %} data-saved{% endif %}>
+      <table>
+        <thead>
+          <tr>
+            <th scope="col">Nom</th>
+            <th scope="col">Groupe</th>
+            <th scope="col">Type</th>
+            <th scope="col">Unité</th>
+            <th scope="col">Décimales</th>
+            <th scope="col">Suivie</th>
+          </tr>
+        </thead>
+        {% for group in groups %}
+        <tbody>
+          <tr>
+            <th scope="rowgroup" colspan="6">
+              {{ table_field("group_name-%d" % group.id, "%s : nom du groupe" % group.name, group_names[group.id]) }}
+              {{ error_message("group_name-%d" % group.id, errors["group_name-%d" % group.id]) }}
+            </th>
+          </tr>
+          {% for measure in measures if measure.group_id == group.id %}
+          {% set id, label, values = measure.id, measure_labels[measure.id], settings[measure.id] %}
+          {% set group_field = "group_id-%d" % id %}
+          <tr>
+            <th scope="row">
+              {{ table_field("name-%d" % id, "%s : nom" % label, values.name) }}
+              {# Les autres colonnes sont trop étroites pour leurs messages. #}
+              {% for field in ("name", "group_id", "unit", "decimals") %}
+              {{ error_message("%s-%d" % (field, id), errors["%s-%d" % (field, id)]) }}
+              {% endfor %}
+            </th>
+            <td>
+              <select id="{{ group_field }}" name="{{ group_field }}" aria-label="{{ label }} : groupe"{{ error_attributes(group_field, errors[group_field]) }}>
+                {% for option in groups %}
+                <option value="{{ option.id }}"{% if option.id | string == values.group_id %} selected{% endif %}>{{ option.name }}</option>
+                {% endfor %}
+              </select>
+            </td>
+            <td>{{ value_type_labels[measure.value_type] }}</td>
+            {% if measure.value_type == "number" %}
+            <td>
+              {{ table_field("unit-%d" % id, "%s : unité" % label, values.unit) }}
+            </td>
+            <td>
+              {{ table_field("decimals-%d" % id, "%s : décimales" % label, values.decimals) }}
+            </td>
+            {% else %}
+            <td></td>
+            <td></td>
+            {% endif %}
+            <td><input type="checkbox" name="is_tracked-{{ id }}" aria-label="{{ label }} : suivie"{% if values.is_tracked %} checked{% endif %}></td>
+          </tr>
+          {% else %}
+          <tr>
+            <td colspan="6">Aucune mesure dans ce groupe.</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+        {% endfor %}
+      </table>
+      <button>Enregistrer</button>
+      </form>
+      <script src="{{ url_for('static', filename='unsaved_changes.js') }}"></script>
+      {% else %}
+      <p class="info">Aucun groupe n'existe. <a href="{{ url_for('show_measures') }}">Créez-en un</a> pour pouvoir y ajouter des mesures.</p>
+      {% endif %}
+{% endblock %}

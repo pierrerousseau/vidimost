@@ -7,21 +7,26 @@ from vidimost.forms import (
     check_date_range,
     check_day,
     check_day_input,
+    check_group_names,
     check_measure,
     check_name,
+    check_settings_inputs,
     check_summary_inputs,
     parse_color_inputs,
     parse_day,
     parse_day_input,
     parse_measure,
+    parse_settings_inputs,
     parse_summary_inputs,
     parse_threshold_inputs,
     read_color_inputs,
     read_day_input,
+    read_group_names,
     read_measure_input,
+    read_settings_inputs,
     read_summary_inputs,
 )
-from vidimost.repository import Measure, ValueType
+from vidimost.repository import Measure, MeasureGroup, ValueType
 
 # Saisie acceptée, à modifier champ par champ.
 VALID = {
@@ -376,3 +381,166 @@ def test_check_thresholds_explains_refusal(
     texts: tuple[str, str, str], errors: dict[str, str]
 ) -> None:
     assert check_threshold_texts(*texts) == errors
+
+
+GROUPS: list[MeasureGroup] = [
+    {"id": 1, "name": "sport"},
+    {"id": 2, "name": "jeux"},
+    {"id": 3, "name": "météo"},
+]
+# « score » existe dans deux groupes.
+GROUPED_MEASURES: list[Measure] = [
+    make_measure(1, "pas", "number"),
+    make_measure(2, "score", "number"),
+    {**make_measure(3, "score", "number"), "group_id": 2},
+    {**make_measure(4, "ciel", "text"), "group_id": 3},
+]
+
+
+def make_settings_fields(id: int, group_id: str, name: str) -> dict[str, str]:
+    return {
+        f"group_id-{id}": group_id,
+        f"name-{id}": name,
+        f"unit-{id}": "",
+        f"decimals-{id}": "1",
+        f"is_tracked-{id}": "on",
+    }
+
+
+def check_settings_fields(fields: dict[str, str]) -> dict[str, str]:
+    inputs = read_settings_inputs(fields, GROUPED_MEASURES)
+    return check_settings_inputs(inputs, GROUPED_MEASURES, GROUPS)
+
+
+def test_settings_inputs_become_settings() -> None:
+    fields = {
+        **make_settings_fields(1, "2", " marche "),
+        "unit-1": " km ",
+        "decimals-1": " 3 ",
+        # Une case décochée n'est pas envoyée, et un texte n'a que ces deux champs.
+        "group_id-4": "3",
+        "name-4": "ciel",
+        # Le type ne se change pas, même par une demande écrite à la main.
+        "value_type-4": "number",
+        "name-99": "inconnue",
+    }
+    inputs = read_settings_inputs(fields, GROUPED_MEASURES)
+    assert check_settings_inputs(inputs, GROUPED_MEASURES, GROUPS) == {}
+    assert parse_settings_inputs(inputs) == {
+        1: {
+            "group_id": 2,
+            "name": "marche",
+            "unit": "km",
+            "decimals": 3,
+            "is_tracked": True,
+        },
+        4: {
+            "group_id": 3,
+            "name": "ciel",
+            "unit": None,
+            "decimals": None,
+            "is_tracked": False,
+        },
+    }
+
+
+@pytest.mark.parametrize("missing", ["group_id-1", "unit-1", "decimals-1"])
+def test_read_settings_inputs_needs_every_field(missing: str) -> None:
+    fields = make_settings_fields(1, "1", "pas")
+    del fields[missing]
+    with pytest.raises(KeyError, match=missing):
+        _ = read_settings_inputs(fields, GROUPED_MEASURES)
+
+
+@pytest.mark.parametrize(
+    ("changes", "errors"),
+    [
+        ({"name-1": " "}, {"name-1": "le nom de la mesure est vide."}),
+        ({"unit-1": "x" * 11}, {"unit-1": "l'unité dépasse 10 caractères."}),
+        ({"group_id-1": "9"}, {"group_id-1": "le groupe choisi n'existe pas."}),
+        (
+            {"name-1": "x" * 51, "decimals-1": "11"},
+            {
+                "name-1": "le nom de la mesure dépasse 50 caractères.",
+                "decimals-1": "le nombre de décimales doit être un entier de 0 à 10.",
+            },
+        ),
+        # « score », absente de cette demande, garde son nom.
+        (
+            {"name-1": " score "},
+            {"name-1": "le nom « score » est déjà pris dans le groupe « sport »."},
+        ),
+        (
+            {"name-1": "ciel", "group_id-1": "3"},
+            {"name-1": "le nom « ciel » est déjà pris dans le groupe « météo »."},
+        ),
+    ],
+)
+def test_check_settings_inputs_explains_refusal(
+    changes: dict[str, str], errors: dict[str, str]
+) -> None:
+    fields = make_settings_fields(1, "1", "pas") | changes
+    assert check_settings_fields(fields) == {
+        field: f"« sport – pas » : {error}" for field, error in errors.items()
+    }
+
+
+def test_check_settings_inputs_names_the_moved_measure() -> None:
+    fields = make_settings_fields(2, "2", "score") | make_settings_fields(
+        3, "2", "score"
+    )
+    # Le nom de l'autre n'a pas changé : seule la mesure déplacée est à corriger.
+    assert check_settings_fields(fields) == {
+        "name-2": "« sport – score » : le nom « score » est déjà pris dans le groupe "
+        + "« jeux »."
+    }
+
+
+def test_check_settings_inputs_reports_two_empty_names_as_empty() -> None:
+    fields = make_settings_fields(1, "1", "") | make_settings_fields(2, "1", "")
+    assert check_settings_fields(fields) == {
+        "name-1": "« sport – pas » : le nom de la mesure est vide.",
+        "name-2": "« sport – score » : le nom de la mesure est vide.",
+    }
+
+
+@pytest.mark.parametrize(
+    "fields",
+    [
+        # Noms échangés, puis groupes échangés.
+        make_settings_fields(1, "1", "score") | make_settings_fields(2, "1", "pas"),
+        make_settings_fields(2, "2", "score") | make_settings_fields(3, "1", "score"),
+        # Le nom et le groupe comptent ensemble, avec leurs majuscules.
+        make_settings_fields(1, "3", "score"),
+        make_settings_fields(1, "1", "Score"),
+    ],
+)
+def test_check_settings_inputs_accepts(fields: dict[str, str]) -> None:
+    assert check_settings_fields(fields) == {}
+
+
+@pytest.mark.parametrize(
+    ("fields", "errors"),
+    [
+        ({}, {}),
+        ({"group_name-1": "jeux", "group_name-2": "sport"}, {}),
+        ({"group_name-1": " Jeux ", "group_name-9": ""}, {}),
+        (
+            {"group_name-1": " ", "group_name-2": ""},
+            {
+                "group_name-1": "« sport » : le nom du groupe est vide.",
+                "group_name-2": "« jeux » : le nom du groupe est vide.",
+            },
+        ),
+        (
+            {"group_name-1": "météo", "group_name-2": "x" * 51},
+            {
+                "group_name-1": "« sport » : le nom « météo » est déjà pris par "
+                + "un autre groupe.",
+                "group_name-2": "« jeux » : le nom du groupe dépasse 50 caractères.",
+            },
+        ),
+    ],
+)
+def test_check_group_names(fields: dict[str, str], errors: dict[str, str]) -> None:
+    assert check_group_names(read_group_names(fields, GROUPS), GROUPS) == errors

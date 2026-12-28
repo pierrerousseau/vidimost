@@ -1,8 +1,12 @@
 import re
+import sqlite3
+from collections.abc import Iterator
 from contextlib import closing
 from datetime import date
+from html import unescape
 from io import BytesIO
 from pathlib import Path
+from typing import cast
 
 import pytest
 from flask.testing import FlaskClient
@@ -95,7 +99,8 @@ def test_measures_shows_groups_and_settings_in_order(
 @pytest.mark.parametrize(
     "page",
     [
-        *("/measures", "/summary-choices", "/color-choices", "/import"),
+        *("/measures", "/measure-settings", "/summary-choices", "/color-choices"),
+        "/import",
         *("/summaries/week", "/summaries/day", "/evolution"),
         *("/days/2026-03-14", "/days/2026-02-30"),
     ],
@@ -159,7 +164,10 @@ def test_refused_forms_keep_the_menu(filled_client: FlaskClient) -> None:
 
 
 def test_empty_pages_show_an_information(client: FlaskClient) -> None:
-    pages = ["/days/2026-03-15", "/summary-choices", "/color-choices", "/measures"]
+    pages = [
+        *("/days/2026-03-15", "/measures"),
+        *("/measure-settings", "/summary-choices", "/color-choices"),
+    ]
     for page in pages:
         assert client.get(page).text.count('<p class="info">Aucun') == 1
     # Ni résumé choisi, ni journée enregistrée.
@@ -480,9 +488,27 @@ def test_submit_day_leaves_untracked_measures_alone(
             VALUES (9, 'number', '2026-03-14', 4)
             """
         )
-    fields = {"measure-1": "", "measure-2": "", "measure-3": "", "measure-9": "5"}
+    fields = {"measure-1": "", "measure-2": "", "measure-3": ""}
     _ = submit(day_client, "/days/2026-03-14", **fields)
     assert read_entry(database_path, day) == {"values": {9: 4.0}, "comment": None}
+
+
+def test_submit_day_saves_a_measure_untracked_since_the_page_was_opened(
+    day_client: FlaskClient, database_path: Path
+) -> None:
+    url = "/days/2026-03-14"
+    # La mesure 9 n'est plus suivie, mais son champ était encore dans la page.
+    fields = {"measure-1": "abc", "measure-9": "5"}
+    response = submit(day_client, url, **fields)
+    assert response.status_code == 422
+    # Sans ce champ, la valeur serait perdue à l'envoi suivant.
+    assert read_fields(response.text)[-1] == ("pluie", "5")
+    response = submit(day_client, url, **fields | {"measure-9": "5;"})
+    assert "« pluie » attend un nombre" in response.text
+    assert submit(day_client, url, **fields | {"measure-1": "7"}).status_code == 303
+    values = read_entry(database_path, date(2026, 3, 14))["values"]
+    assert (values[1], values[9]) == (7.0, 5.0)
+    assert "pluie" not in day_client.get(url).text
 
 
 def test_day_keeps_each_error_with_its_field(day_client: FlaskClient) -> None:
@@ -572,6 +598,17 @@ def test_import_says_what_the_file_must_have(client: FlaskClient) -> None:
     assert "« jours », « semaines », « mois »" in html
     assert 'enctype="multipart/form-data"' in html
     assert "Import terminé" not in html
+
+
+@pytest.mark.parametrize("page", ["/import", "/measure-settings"])
+def test_pages_warn_that_the_import_goes_by_names(
+    filled_client: FlaskClient, page: str
+) -> None:
+    html = filled_client.get(page).text
+    warning = html.partition('<p class="warning">')[2].partition("</p>")[0]
+    assert "reconnaît une mesure à son groupe et à son nom" in warning
+    assert "changez-le aussi dans le tableur" in warning
+    assert "créera la mesure en double" in warning
 
 
 def test_import_saves_the_history_and_counts_it(
@@ -708,6 +745,7 @@ def read_lists(html: str) -> dict[str, list[str]]:
 
 def test_measures_leads_to_the_choices(client: FlaskClient) -> None:
     html = client.get("/measures").text
+    assert '<a href="/measure-settings">Modifier les mesures</a>' in html
     assert '<a href="/summary-choices">Choix des résumés</a>' in html
     assert '<a href="/color-choices">Choix des couleurs</a>' in html
 
@@ -876,7 +914,8 @@ def test_each_column_has_its_button(summary_client: FlaskClient) -> None:
 
 
 @pytest.mark.parametrize(
-    "url", ["/days/2026-03-14", "/summary-choices", "/color-choices"]
+    "url",
+    ["/days/2026-03-14", "/measure-settings", "/summary-choices", "/color-choices"],
 )
 def test_page_warns_before_losing_changes(
     summary_client: FlaskClient, url: str
@@ -1937,3 +1976,236 @@ def test_evolution_chart_is_read_with_the_keyboard(
 def test_evolution_script_needs_a_chart(filled_client: FlaskClient) -> None:
     for page in ("/evolution", "/evolution?start="):
         assert "evolution.js" not in filled_client.get(page).text
+
+
+def read_settings_fields(html: str) -> Iterator[tuple[str, str]]:
+    """Rend ce que le navigateur enverrait si rien n'était changé dans la page."""
+    fields: list[tuple[str, str, str]] = re.findall(
+        r'<(input|select) [^>]*name="([a-z_]+-\d+)"(.*?)(?=<input|<select|</form>)',
+        html,
+        re.DOTALL,
+    )
+    for tag, name, rest in fields:
+        pattern = r'value="(\d+)" selected' if tag == "select" else '^ value="(.*?)"'
+        value = re.search(pattern, rest)
+        if value is not None:
+            yield name, unescape(value[1])
+        elif rest.partition(">")[0].endswith(" checked"):
+            yield name, "on"
+
+
+def read_settings_page(client: FlaskClient) -> dict[str, str]:
+    return dict(read_settings_fields(client.get("/measure-settings").text))
+
+
+def read_measure_table(database_path: Path) -> list[tuple[object, ...]]:
+    with closing(connect(database_path)) as connection:
+        rows = connection.execute("SELECT * FROM measure ORDER BY id").fetchall()
+        return [tuple(row) for row in cast(list[sqlite3.Row], rows)]
+
+
+def test_settings_show_every_group_and_measure(summary_client: FlaskClient) -> None:
+    html = summary_client.get("/measure-settings").text
+    assert dict(read_settings_fields(html)) == {
+        "group_name-2": "sport",
+        **{"name-3": "<b>pas</b>", "group_id-3": "2", "is_tracked-3": "on"},
+        **{"unit-3": "", "decimals-3": "1"},
+        **{"name-10": "pluie", "group_id-10": "2", "is_tracked-10": "on"},
+        **{"unit-10": "", "decimals-10": "0"},
+        "group_name-1": "météo",
+        **{"name-1": "température", "group_id-1": "1", "is_tracked-1": "on"},
+        **{"unit-1": "°C", "decimals-1": "0"},
+        # Un texte n'a ni unité ni décimales.
+        **{"name-2": "ciel", "group_id-2": "1", "is_tracked-2": "on"},
+        # Cette « pluie » n'est plus suivie.
+        **{"name-9": "pluie", "group_id-9": "1", "unit-9": "", "decimals-9": "1"},
+        # Un groupe sans mesure peut aussi changer de nom.
+        "group_name-3": "jeux",
+    }
+    assert re.findall(r"<td>(nombre|texte)</td>", html) == [
+        *("nombre", "nombre", "nombre", "texte", "nombre")
+    ]
+    assert html.count("Aucune mesure dans ce groupe.") == 1
+    labels: list[str] = re.findall(r'aria-label="(.*?)"', html.partition("<form")[2])
+    assert labels[0] == "sport : nom du groupe"
+    assert labels[6:11] == [
+        f"sport – pluie : {setting}"
+        for setting in ("nom", "groupe", "unité", "décimales", "suivie")
+    ]
+    assert len(set(labels)) == len(labels)
+
+
+def test_submit_settings_saves_the_whole_table(
+    results_client: FlaskClient, database_path: Path
+) -> None:
+    page = "/measure-settings"
+    before = read_measure_table(database_path)
+    fields = read_settings_page(results_client)
+    # Renvoyer la page telle qu'elle est affichée ne change rien.
+    assert submit(results_client, page, **fields).status_code == 303
+    assert read_measure_table(database_path) == before
+    choices = read_choices(database_path)
+    fields |= {
+        **{"group_name-1": " climat ", "group_name-2": "météo"},
+        **{"name-1": " chaleur ", "unit-1": "K", "decimals-1": "2"},
+        "group_id-10": "3",
+    }
+    response = submit(results_client, page, **fields)
+    assert (response.status_code, response.location) == (303, f"{page}?saved=1")
+    html = results_client.get(f"{page}?saved=1").text
+    assert "Modifications enregistrées." in html
+    saved = {"group_name-1": "climat", "name-1": "chaleur"}
+    assert dict(read_settings_fields(html)) == fields | saved
+    assert read_choices(database_path) == choices
+    # Les autres pages suivent.
+    day = results_client.get("/days/2025-01-05").text
+    assert ("chaleur (K)", "-3") in read_fields(day)
+    assert re.findall(r"<legend>(.*?)</legend>", day) == ["météo", "climat", "jeux"]
+    week = results_client.get("/summaries/week/2025").text
+    assert "<span>chaleur (K)</span>" in week
+    assert "-3,00" in read_rows(week)[-1]
+    evolution = results_client.get("/evolution?measure=1&span=day").text
+    assert "climat – chaleur (K) par jour, du" in evolution
+
+
+def test_fewer_decimals_keep_the_values(results_client: FlaskClient) -> None:
+    fields = read_settings_page(results_client)
+
+    def show_with(decimals: str) -> str:
+        changes = {"decimals-1": decimals}
+        response = submit(results_client, "/measure-settings", **fields | changes)
+        assert response.status_code == 303
+        # Moyenne de « température » en mars 2026, après les deux résumés de « pas ».
+        return read_rows(results_client.get("/summaries/month").text)[0][3]
+
+    assert [show_with(decimals) for decimals in ("2", "0", "2")] == [
+        *("12,55", "13", "12,55")
+    ]
+
+
+def test_submit_settings_explains_refusal_and_keeps_input(
+    summary_client: FlaskClient, database_path: Path
+) -> None:
+    before = read_measure_table(database_path)
+    fields = read_settings_page(summary_client) | {
+        **{"group_name-3": "sport", "name-10": "ciel", "group_id-10": "1"},
+        **{"unit-1": "beaucoup trop", "decimals-3": "1,5"},
+    }
+    del fields["is_tracked-3"]
+    for name in ("name-9", "group_id-9", "unit-9", "decimals-9"):
+        del fields[name]
+    response = submit(summary_client, "/measure-settings", **fields)
+    assert response.status_code == 422
+    assert "Rien n'a été enregistré" in response.text
+    assert "Modifications enregistrées." not in response.text
+    assert " data-unsaved>" in response.text
+    errors: list[tuple[str, str]] = re.findall(
+        r'<p id="(.*?)-error" role="alert">(.*?)</p>', response.text
+    )
+    pas = "« sport – &lt;b&gt;pas&lt;/b&gt; »"
+    assert dict(errors) == {
+        "decimals-3": f"{pas} : le nombre de décimales doit être un entier de 0 à 10.",
+        "name-10": "« sport – pluie » : le nom « ciel » est déjà pris dans le groupe "
+        + "« météo ».",
+        "unit-1": "« météo – température » : l&#39;unité dépasse 10 caractères.",
+        "group_name-3": "« jeux » : le nom « sport » est déjà pris par un "
+        + "autre groupe.",
+    }
+    described: list[str] = re.findall(
+        r'aria-invalid="true" aria-describedby="(.*?)-error"', response.text
+    )
+    assert described == list(dict(errors))
+    # La mesure 9, absente de l'envoi, montre ses réglages enregistrés.
+    shown = dict(read_settings_fields(response.text))
+    rain = {"name-9": "pluie", "group_id-9": "1", "unit-9": "", "decimals-9": "1"}
+    assert shown == fields | rain
+    assert read_measure_table(database_path) == before
+
+
+def test_submit_settings_leaves_a_new_measure_alone(
+    summary_client: FlaskClient, database_path: Path
+) -> None:
+    fields = read_settings_page(summary_client)
+    new = {"group_id": "3", "name": "échecs", "value_type": "number", "decimals": "4"}
+    assert submit(summary_client, "/measures", **new).status_code == 303
+    assert submit(summary_client, "/measure-groups", name="maison").status_code == 303
+    before = read_measure_table(database_path)
+    assert submit(summary_client, "/measure-settings", **fields).status_code == 303
+    assert read_measure_table(database_path) == before
+    assert read_settings_page(summary_client)["group_name-4"] == "maison"
+
+
+def test_submit_settings_refuses_incomplete_and_foreign_requests(
+    summary_client: FlaskClient, database_path: Path
+) -> None:
+    before = read_measure_table(database_path)
+    response = submit(summary_client, "/measure-settings", **{"name-1": "chaleur"})
+    assert response.status_code == 400
+    response = summary_client.post(
+        "/measure-settings",
+        data=read_settings_page(summary_client) | {"name-1": "chaleur"},
+        headers={"Origin": "https://example.com"},
+    )
+    assert response.status_code == 403
+    assert read_measure_table(database_path) == before
+
+
+def test_untracked_measure_only_leaves_the_day_page(
+    weighted_client: FlaskClient, database_path: Path
+) -> None:
+    client, day = weighted_client, "/days/2026-03-14"
+    other_pages = [
+        *("/summaries/day", "/summaries/week", "/summaries/month", "/summaries/year"),
+        *("/evolution?measure=1&span=month&summary=weighted_mean", "/measures"),
+        *("/summary-choices", "/color-choices"),
+    ]
+
+    def show_other_pages() -> list[str]:
+        return [client.get(page).text for page in other_pages]
+
+    fields_before = read_fields(client.get(day).text)
+    pages_before = show_other_pages()
+    settings = read_settings_page(client)
+    untracked = settings.copy()
+    del untracked["is_tracked-1"]
+    assert submit(client, "/measure-settings", **untracked).status_code == 303
+    temperature = ("température (°C)", "12,55")
+    fields = read_fields(client.get(day).text)
+    assert fields == [field for field in fields_before if field != temperature]
+    assert show_other_pages() == pages_before
+    # Enregistrer la journée ne touche pas à la valeur de « température ».
+    assert submit(client, day, **{"measure-3": "8"}).status_code == 303
+    assert read_entry(database_path, date(2026, 3, 14))["values"][1] == 12.55
+    # De nouveau suivie, elle revient à sa place, avec sa valeur.
+    assert submit(client, "/measure-settings", **settings).status_code == 303
+    assert read_fields(client.get(day).text) == [
+        ("&lt;b&gt;pas&lt;/b&gt;", "8"),
+        *fields_before[1:],
+    ]
+
+
+def test_untracked_weight_still_counts(weighted_client: FlaskClient) -> None:
+    url = "/evolution?measure=1&span=month&summary=weighted_mean"
+    settings = read_settings_page(weighted_client)
+    # « température » a pour poids la mesure 9, suivie puis non suivie.
+    for fields in (settings | {"is_tracked-9": "on"}, settings):
+        response = submit(weighted_client, "/measure-settings", **fields)
+        assert response.status_code == 303
+        html = weighted_client.get(url).text
+        assert read_labels(html, "value-label") == ["10,6375"]
+
+
+def test_day_without_any_tracked_measure_leads_to_the_measures(
+    day_client: FlaskClient,
+) -> None:
+    settings = {
+        name: value
+        for name, value in read_settings_page(day_client).items()
+        if not name.startswith("is_tracked")
+    }
+    assert submit(day_client, "/measure-settings", **settings).status_code == 303
+    response = day_client.get("/days/2026-03-14")
+    assert response.status_code == 200
+    assert "Aucune mesure n'est suivie." in response.text
+    assert '<a href="/measures">Créez-en une</a>' in response.text
+    assert read_fields(response.text) == []

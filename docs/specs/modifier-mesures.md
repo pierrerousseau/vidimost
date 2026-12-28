@@ -1,6 +1,6 @@
 # Spec : Modifier ses mesures et ses groupes
 
-- **Statut :** Validée
+- **Statut :** Implémentée
 - **Issue :** à créer
 - **Mis à jour le :** 2026-12-28
 - **Références :** `EX-01` ([PRD](../prd/produit.md)), [ADR-0005](../adr/0005-ecrire-l-interface-en-html-avec-peu-de-javascript.md), [dictionnaire de données](../datamodel/dd.md)
@@ -43,19 +43,19 @@ Les règles de « [Créer ses groupes et ses mesures](creer-mesures.md) » s'app
 
 ## Critères d'acceptation
 
-- [ ] **CA-1 :** Quand j'ouvre la page depuis « Mesures », alors tous les groupes et toutes les mesures y sont, avec leurs réglages enregistrés, et une mesure de type texte n'a ni unité ni décimales.
-- [ ] **CA-2 :** Quand je change plusieurs mesures et le nom d'un groupe, puis que j'enregistre une fois, alors une confirmation s'affiche, et ces changements sont encore là après un redémarrage.
-- [ ] **CA-3 :** Quand je change le nom, le groupe, l'unité ou les décimales d'une mesure, alors les autres pages montrent le nouveau réglage, et ses valeurs, ses résumés, son poids et ses couleurs sont inchangés.
-- [ ] **CA-4 :** Quand je cesse de suivre une mesure, alors elle n'est plus dans la page « Journée », enregistrer une journée ne touche pas à ses valeurs, et elle reste dans « Résumés », « Évolution » et les pages de choix.
-- [ ] **CA-5 :** Quand je suis de nouveau une mesure, alors elle revient dans la page « Journée », à sa place, avec ses anciennes valeurs.
-- [ ] **CA-6 :** Quand une mesure change de groupe, alors elle est la dernière du nouveau, et l'ordre des autres ne change pas.
-- [ ] **CA-7 :** Quand deux mesures d'un groupe, ou deux groupes, échangent leurs noms en un seul envoi, alors l'échange est enregistré.
-- [ ] **CA-8 :** Quand une valeur est refusée, y compris un nom en double causé par un changement de groupe, alors rien n'est enregistré, le message nomme l'élément, le champ et la cause, et ma saisie est conservée.
-- [ ] **CA-9 :** Quand je passe une mesure de 2 à 0 décimale, puis de nouveau à 2, alors ses résultats s'affichent comme au départ.
-- [ ] **CA-10 :** Quand plus aucune mesure n'est suivie, alors la page « Journée » s'affiche sans erreur et mène à la page « Mesures ».
-- [ ] **CA-11 :** Quand j'ouvre « Modifier les mesures » ou « Importer », alors l'avertissement sur les noms du tableur y est.
-- [ ] **CA-12 :** Quand une mesure est créée pendant que la page est ouverte, qu'une demande vient d'un autre site ou que je quitte la page avec des changements non enregistrés, alors la page se comporte comme « Choix des résumés ».
-- [ ] **CA-13 :** Quand j'utilise la page au clavier ou avec un lecteur d'écran, alors tout est accessible, et chaque champ annonce sa mesure ou son groupe et ce qu'il règle.
+- [x] **CA-1 :** Quand j'ouvre la page depuis « Mesures », alors tous les groupes et toutes les mesures y sont, avec leurs réglages enregistrés, et une mesure de type texte n'a ni unité ni décimales.
+- [x] **CA-2 :** Quand je change plusieurs mesures et le nom d'un groupe, puis que j'enregistre une fois, alors une confirmation s'affiche, et ces changements sont encore là après un redémarrage.
+- [x] **CA-3 :** Quand je change le nom, le groupe, l'unité ou les décimales d'une mesure, alors les autres pages montrent le nouveau réglage, et ses valeurs, ses résumés, son poids et ses couleurs sont inchangés.
+- [x] **CA-4 :** Quand je cesse de suivre une mesure, alors elle n'est plus dans la page « Journée », enregistrer une journée ne touche pas à ses valeurs, et elle reste dans « Résumés », « Évolution » et les pages de choix.
+- [x] **CA-5 :** Quand je suis de nouveau une mesure, alors elle revient dans la page « Journée », à sa place, avec ses anciennes valeurs.
+- [x] **CA-6 :** Quand une mesure change de groupe, alors elle est la dernière du nouveau, et l'ordre des autres ne change pas.
+- [x] **CA-7 :** Quand deux mesures d'un groupe, ou deux groupes, échangent leurs noms en un seul envoi, alors l'échange est enregistré.
+- [x] **CA-8 :** Quand une valeur est refusée, y compris un nom en double causé par un changement de groupe, alors rien n'est enregistré, le message nomme l'élément, le champ et la cause, et ma saisie est conservée.
+- [x] **CA-9 :** Quand je passe une mesure de 2 à 0 décimale, puis de nouveau à 2, alors ses résultats s'affichent comme au départ.
+- [x] **CA-10 :** Quand plus aucune mesure n'est suivie, alors la page « Journée » s'affiche sans erreur et mène à la page « Mesures ».
+- [x] **CA-11 :** Quand j'ouvre « Modifier les mesures » ou « Importer », alors l'avertissement sur les noms du tableur y est.
+- [x] **CA-12 :** Quand une mesure est créée pendant que la page est ouverte, qu'une demande vient d'un autre site ou que je quitte la page avec des changements non enregistrés, alors la page se comporte comme « Choix des résumés ».
+- [x] **CA-13 :** Quand j'utilise la page au clavier ou avec un lecteur d'écran, alors tout est accessible, et chaque champ annonce sa mesure ou son groupe et ce qu'il règle.
 
 ## Repères techniques
 

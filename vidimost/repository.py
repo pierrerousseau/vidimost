@@ -46,6 +46,16 @@ class Measure(NewMeasure):
     id: int
 
 
+class MeasureSettings(TypedDict):
+    """Ce qui peut changer dans une mesure. Son type n'y est donc pas."""
+
+    group_id: int
+    name: str
+    unit: str | None
+    decimals: int | None
+    is_tracked: bool
+
+
 class SummaryChoice(TypedDict):
     """Résumés choisis pour une mesure.
 
@@ -120,6 +130,10 @@ class ImportRejection(TypedDict):
     column: str
     content: str
     reason: str
+
+
+class IdRow(TypedDict):
+    id: int
 
 
 class WeightRow(TypedDict):
@@ -676,6 +690,64 @@ def update_daily_entry(
                 AND NOT EXISTS (SELECT 1 FROM daily_value WHERE day = daily_entry.day)
             """,
             (day_text,),
+        )
+
+
+def list_displayed_ids(connection: sqlite3.Connection) -> list[int]:
+    """Rend les mesures dans l'ordre des pages, groupe après groupe."""
+    query = """
+        SELECT measure.id
+        FROM measure JOIN measure_group ON measure_group.id = group_id
+        ORDER BY measure_group.position, group_id, measure.position, measure.id
+    """
+    rows = cast(list[IdRow], read_rows(connection, query))
+    return [row["id"] for row in rows]
+
+
+def update_measure_settings(
+    connection: sqlite3.Connection,
+    group_names: Mapping[int, str],
+    settings: Mapping[int, MeasureSettings],
+) -> None:
+    """Remplace les réglages donnés, sans toucher à ceux des autres.
+
+    Une mesure qui change de groupe s'y place en dernier.
+    """
+    measures = [
+        {**settings[id], "id": id}
+        for id in list_displayed_ids(connection)
+        if id in settings
+    ]
+    with connection:
+        # La base refuse deux noms égaux à chaque instant, même pendant un échange.
+        # Un vrai nom ne commence jamais par une espace : celui-ci est toujours libre.
+        _ = connection.executemany(
+            "UPDATE measure_group SET name = ' ' || id WHERE id = ?",
+            [(id,) for id in group_names],
+        )
+        _ = connection.executemany(
+            "UPDATE measure SET name = ' ' || id WHERE id = ?",
+            [(id,) for id in settings],
+        )
+        _ = connection.executemany(
+            "UPDATE measure_group SET name = ? WHERE id = ?",
+            [(name, id) for id, name in group_names.items()],
+        )
+        _ = connection.executemany(
+            """
+            UPDATE measure
+            SET group_id = :group_id, name = :name, unit = :unit,
+                decimals = :decimals, is_tracked = :is_tracked,
+                position = CASE group_id
+                    WHEN :group_id THEN position
+                    ELSE (
+                        SELECT coalesce(max(position), 0) + 1
+                        FROM measure WHERE group_id = :group_id
+                    )
+                END
+            WHERE id = :id
+            """,
+            measures,
         )
 
 

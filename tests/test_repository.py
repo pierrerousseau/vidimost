@@ -11,6 +11,7 @@ from vidimost.database import connect
 from vidimost.repository import (
     ColorChoice,
     DailyEntryUpdate,
+    MeasureSettings,
     NameTakenError,
     NewMeasure,
     PeriodResults,
@@ -34,6 +35,7 @@ from vidimost.repository import (
     read_daily_entry,
     update_color_choices,
     update_daily_entry,
+    update_measure_settings,
     update_summary_choices,
 )
 
@@ -354,6 +356,165 @@ def test_update_summary_choices_saves_all_or_nothing(
         )
     assert list_summary_choices(filled_connection) == before
     assert list_weighted_means(filled_connection) == [1]
+
+
+@pytest.fixture
+def settings_connection(connection: sqlite3.Connection) -> sqlite3.Connection:
+    """Trois groupes. Les identifiants ne suivent pas l'ordre des pages."""
+    _ = connection.executescript(
+        """
+        INSERT INTO measure_group (id, name, position)
+        VALUES (1, 'sport', 2), (2, 'jeux', 1), (3, 'météo', 3);
+        INSERT INTO measure
+            (id, group_id, name, position, value_type, unit, decimals, weight_id,
+             low_threshold, high_threshold, low_color, high_color)
+        VALUES
+            (10, 1, 'pas', 1, 'number', 'km', 1, NULL, 4, 9, 'red', 'green'),
+            (11, 1, 'score', 3, 'number', NULL, 0, 10, NULL, NULL, NULL, 'blue'),
+            (12, 2, 'score', 2, 'number', NULL, 0, NULL, NULL, NULL, NULL, NULL),
+            (13, 2, 'parties', 1, 'number', NULL, 0, NULL, NULL, NULL, NULL, NULL),
+            (14, 3, 'ciel', 4, 'text', NULL, NULL, NULL, NULL, NULL, NULL, NULL);
+        INSERT INTO measure_summary (measure_id, summary_type)
+        VALUES (10, 'mean'), (11, 'weighted_mean');
+        INSERT INTO daily_entry (day) VALUES ('2026-03-14');
+        INSERT INTO daily_value
+            (measure_id, value_type, day, number_value, text_value)
+        VALUES
+            (10, 'number', '2026-03-14', 7.25, NULL),
+            (14, 'text', '2026-03-14', NULL, 'gris');
+        """
+    )
+    return connection
+
+
+def make_settings(
+    group_id: int, name: str, decimals: int | None = 0
+) -> MeasureSettings:
+    return {
+        "group_id": group_id,
+        "name": name,
+        "unit": None,
+        "decimals": decimals,
+        "is_tracked": True,
+    }
+
+
+def list_names(connection: sqlite3.Connection) -> dict[str, list[str]]:
+    """Rend le nom des mesures de chaque groupe, dans l'ordre des pages."""
+    measures = list_measures(connection)
+    return {
+        group["name"]: [
+            measure["name"]
+            for measure in measures
+            if measure["group_id"] == group["id"]
+        ]
+        for group in list_groups(connection)
+    }
+
+
+def read_table(connection: sqlite3.Connection, query: str) -> list[tuple[object, ...]]:
+    rows = cast(list[sqlite3.Row], connection.execute(query).fetchall())
+    return [tuple(row) for row in rows]
+
+
+def test_update_measure_settings_changes_only_the_settings(
+    settings_connection: sqlite3.Connection,
+) -> None:
+    kept_queries = [
+        "SELECT * FROM daily_value ORDER BY measure_id",
+        "SELECT * FROM measure_summary ORDER BY measure_id",
+        """
+        SELECT id, position, value_type, weight_id, low_threshold, high_threshold,
+            low_color, high_color
+        FROM measure ORDER BY id
+        """,
+        "SELECT * FROM measure WHERE id <> 10 ORDER BY id",
+        "SELECT * FROM measure_group WHERE id <> 1 ORDER BY id",
+    ]
+    before = [read_table(settings_connection, query) for query in kept_queries]
+    settings: MeasureSettings = {
+        "group_id": 1,
+        "name": "marche",
+        "unit": "m",
+        "decimals": 3,
+        "is_tracked": False,
+    }
+    update_measure_settings(settings_connection, {1: "activité"}, {10: settings})
+    assert [read_table(settings_connection, query) for query in kept_queries] == before
+    assert list_names(settings_connection)["activité"] == ["marche", "score"]
+    query = "SELECT name, unit, decimals, is_tracked FROM measure WHERE id = 10"
+    assert read_table(settings_connection, query) == [("marche", "m", 3, 0)]
+
+
+def test_update_measure_settings_exchanges_names(
+    settings_connection: sqlite3.Connection,
+) -> None:
+    update_measure_settings(
+        settings_connection,
+        {1: "jeux", 2: "sport"},
+        # « pas » et « score » s'échangent ; « parties » prend un nom qui se libère.
+        {
+            10: make_settings(1, "score"),
+            11: make_settings(1, "pas"),
+            12: make_settings(2, "points"),
+            13: make_settings(2, "score"),
+        },
+    )
+    assert list_names(settings_connection) == {
+        "sport": ["score", "points"],
+        "jeux": ["score", "pas"],
+        "météo": ["ciel"],
+    }
+
+
+def test_update_measure_settings_places_moved_measures_last(
+    settings_connection: sqlite3.Connection,
+) -> None:
+    update_measure_settings(
+        settings_connection,
+        {},
+        # Dans le désordre : seul compte l'ordre des pages, où « jeux » vient avant.
+        {
+            10: make_settings(3, "pas"),
+            13: make_settings(3, "parties"),
+            12: make_settings(3, "score"),
+            11: make_settings(1, "score"),
+        },
+    )
+    assert list_names(settings_connection) == {
+        "jeux": [],
+        "sport": ["score"],
+        "météo": ["ciel", "parties", "score", "pas"],
+    }
+
+
+def test_update_measure_settings_exchanges_groups(
+    settings_connection: sqlite3.Connection,
+) -> None:
+    """Deux mesures du même nom peuvent prendre chacune la place de l'autre."""
+    update_measure_settings(
+        settings_connection,
+        {},
+        {11: make_settings(2, "score"), 12: make_settings(1, "score")},
+    )
+    query = "SELECT id, group_id FROM measure WHERE name = 'score' ORDER BY id"
+    assert read_table(settings_connection, query) == [(11, 2), (12, 1)]
+
+
+def test_update_measure_settings_saves_all_or_nothing(
+    settings_connection: sqlite3.Connection,
+) -> None:
+    query = "SELECT * FROM measure ORDER BY id"
+    before = read_table(settings_connection, query), list_names(settings_connection)
+    # « ciel » est un texte : la base refuse de lui donner des décimales.
+    with pytest.raises(sqlite3.IntegrityError):
+        update_measure_settings(
+            settings_connection,
+            {1: "activité"},
+            {10: make_settings(1, "marche"), 14: make_settings(3, "ciel", 2)},
+        )
+    after = read_table(settings_connection, query), list_names(settings_connection)
+    assert after == before
 
 
 WHITE: ColorChoice = {"low_color": None, "middle_color": None, "high_color": None}

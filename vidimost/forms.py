@@ -1,6 +1,7 @@
 """Contrôle des valeurs saisies dans les formulaires."""
 
 import re
+from collections import Counter
 from collections.abc import Collection, Mapping, Sequence
 from datetime import date
 from itertools import pairwise
@@ -12,12 +13,15 @@ from vidimost.display import (
     COLOR_THRESHOLDS,
     SUMMARY_TYPE_LABELS,
     format_number,
+    label_measures,
 )
 from vidimost.repository import (
     Color,
     ColorChoice,
     DailyEntryUpdate,
     Measure,
+    MeasureGroup,
+    MeasureSettings,
     NewMeasure,
     SimpleSummaryType,
     SummaryChoice,
@@ -44,6 +48,12 @@ class MeasureInput(TypedDict):
     value_type: str
     unit: str
     decimals: str
+
+
+class SettingsInput(MeasureInput):
+    """Réglages tapés pour une mesure existante, à réafficher tels quels."""
+
+    is_tracked: bool
 
 
 class DayInput(TypedDict):
@@ -187,6 +197,151 @@ def parse_measure(values: MeasureInput) -> NewMeasure:
         "unit": values["unit"].strip() or None,
         "decimals": int(values["decimals"]),
     }
+
+
+def read_group_names(
+    fields: Mapping[str, str], groups: Sequence[MeasureGroup]
+) -> dict[int, str]:
+    """Ne rend que les groupes présents dans le formulaire."""
+    names = {group["id"]: fields.get(f"group_name-{group['id']}") for group in groups}
+    return {id: name for id, name in names.items() if name is not None}
+
+
+def make_settings_input(measure: Measure, is_tracked: bool) -> SettingsInput:
+    """Permet à la page d'afficher de la même façon un réglage enregistré ou refusé."""
+    return {
+        "group_id": str(measure["group_id"]),
+        "name": measure["name"],
+        "value_type": measure["value_type"],
+        "unit": measure["unit"] or "",
+        "decimals": "" if measure["decimals"] is None else str(measure["decimals"]),
+        "is_tracked": is_tracked,
+    }
+
+
+def read_settings_input(fields: Mapping[str, str], measure: Measure) -> SettingsInput:
+    """Le type vient de la mesure, et non du formulaire : il ne peut pas changer."""
+    id, is_text = measure["id"], measure["value_type"] == "text"
+    return {
+        "group_id": fields[f"group_id-{id}"],
+        "name": fields[f"name-{id}"],
+        "value_type": measure["value_type"],
+        "unit": "" if is_text else fields[f"unit-{id}"],
+        "decimals": "" if is_text else fields[f"decimals-{id}"],
+        "is_tracked": f"is_tracked-{id}" in fields,
+    }
+
+
+def read_settings_inputs(
+    fields: Mapping[str, str], measures: Sequence[Measure]
+) -> dict[int, SettingsInput]:
+    """Ne rend que les mesures présentes dans le formulaire, reconnues à leur nom.
+
+    Une case décochée n'est pas envoyée. S'il manque un autre champ, la demande est
+    refusée, plutôt que d'effacer un réglage sans le dire.
+    """
+    return {
+        measure["id"]: read_settings_input(fields, measure)
+        for measure in measures
+        if f"name-{measure['id']}" in fields
+    }
+
+
+def explain_refusal(label: str, error: str) -> str:
+    """Précise l'élément refusé, car la page en montre plusieurs."""
+    return f"« {label} » : {error[0].lower()}{error[1:]}"
+
+
+def check_group_names(
+    names: Mapping[int, str], groups: Sequence[MeasureGroup]
+) -> dict[str, str]:
+    """Rend le message à afficher pour chaque champ refusé."""
+    saved_names = {group["id"]: group["name"] for group in groups}
+    new_names = {id: name.strip() for id, name in names.items()}
+    counts = Counter((saved_names | new_names).values())
+    errors = {
+        id: check_name("Le nom du groupe", name)
+        or (
+            f"Le nom « {name} » est déjà pris par un autre groupe."
+            if counts[name] > 1 and name != saved_names[id]
+            else None
+        )
+        for id, name in new_names.items()
+    }
+    return {
+        f"group_name-{id}": explain_refusal(saved_names[id], error)
+        for id, error in errors.items()
+        if error is not None
+    }
+
+
+def check_measure_places(
+    inputs: Mapping[int, SettingsInput],
+    measures: Sequence[Measure],
+    groups: Sequence[MeasureGroup],
+) -> dict[int, str]:
+    """Rend le message à afficher pour chaque mesure dont le nom est déjà pris.
+
+    Deux mesures peuvent échanger leurs noms ou leurs groupes : seul compte le
+    résultat final.
+    """
+    group_names = {str(group["id"]): group["name"] for group in groups}
+    saved_places = {
+        measure["id"]: (str(measure["group_id"]), measure["name"])
+        for measure in measures
+    }
+    new_places = {
+        id: (values["group_id"], values["name"].strip())
+        for id, values in inputs.items()
+    }
+    counts = Counter((saved_places | new_places).values())
+    return {
+        id: f"Le nom « {name} » est déjà pris dans le groupe "
+        + f"« {group_names[group_id]} »."
+        for id, (group_id, name) in new_places.items()
+        if group_id in group_names
+        and counts[group_id, name] > 1
+        and (group_id, name) != saved_places[id]
+    }
+
+
+def check_settings_inputs(
+    inputs: Mapping[int, SettingsInput],
+    measures: Sequence[Measure],
+    groups: Sequence[MeasureGroup],
+) -> dict[str, str]:
+    """Rend le message à afficher pour chaque champ refusé."""
+    labels = label_measures(groups, measures)
+    group_ids = [group["id"] for group in groups]
+    place_errors = check_measure_places(inputs, measures, groups)
+    # `check_measure` passe en dernier : un nom vide est signalé comme vide, même si
+    # deux mesures n'en ont plus.
+    return {
+        f"name-{id}": explain_refusal(labels[id], error)
+        for id, error in place_errors.items()
+    } | {
+        f"{field}-{id}": explain_refusal(labels[id], error)
+        for id, values in inputs.items()
+        for field, error in check_measure(values, group_ids).items()
+    }
+
+
+def parse_settings_input(values: SettingsInput) -> MeasureSettings:
+    measure = parse_measure(values)
+    return {
+        "group_id": measure["group_id"],
+        "name": measure["name"],
+        "unit": measure["unit"],
+        "decimals": measure["decimals"],
+        "is_tracked": values["is_tracked"],
+    }
+
+
+def parse_settings_inputs(
+    inputs: Mapping[int, SettingsInput],
+) -> dict[int, MeasureSettings]:
+    """Suppose des réglages acceptés par `check_settings_inputs`."""
+    return {id: parse_settings_input(values) for id, values in inputs.items()}
 
 
 def read_day_input(fields: Mapping[str, str], measures: Sequence[Measure]) -> DayInput:

@@ -140,8 +140,29 @@ td select {
 #color-form :is(select, input) {
   margin-block: 0.15rem;
 }
+/* Un message agrandit sa case : les autres champs de la ligne restent alignés. */
+#settings-form :is(td, th) {
+  vertical-align: baseline;
+}
+#settings-form :is([name^="group_name"], [name^="name"]) {
+  width: 20rem;
+}
+#settings-form :is([name^="unit"], [name^="decimals"]) {
+  width: 7rem;
+}
+@media (max-width: 70rem) {
+  #settings-form :is([name^="group_name"], [name^="name"]) {
+    width: 12rem;
+  }
+  #settings-form select {
+    width: 9rem;
+  }
+  #settings-form :is([name^="unit"], [name^="decimals"]) {
+    width: 4.5rem;
+  }
+}
 /* Un message prend la largeur de sa colonne, au lieu de l'élargir. */
-#color-form td [role="alert"] {
+:is(#color-form td, #settings-form [scope="row"]) [role="alert"] {
   contain: inline-size;
   width: auto;
   white-space: normal;

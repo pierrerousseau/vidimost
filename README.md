@@ -2,7 +2,7 @@
 
 Vidimost conserve des données relevées chaque jour (sommeil, météo, sport…), calcule leurs résumés par semaine, par mois et par année, et montre leur évolution. Il s'utilise dans le navigateur. Le programme et les données restent sur votre machine.
 
-Le projet débute : pour l'instant, Vidimost permet de créer ses groupes et ses mesures, d'importer l'historique d'un tableur, de saisir et de corriger ses journées, de consulter leurs résumés et de voir l'évolution d'une mesure, mais pas encore de commenter une période. La suite est décrite dans les [specs](docs/specs/README.md).
+Le projet débute : pour l'instant, Vidimost permet de créer et de modifier ses groupes et ses mesures, d'importer l'historique d'un tableur, de saisir et de corriger ses journées, de consulter leurs résumés et de voir l'évolution d'une mesure, mais pas encore de commenter une période. La suite est décrite dans les [specs](docs/specs/README.md).
 
 ## Installer
 
@@ -23,6 +23,16 @@ Ouvrez ensuite <http://127.0.0.1:8000> dans votre navigateur. Un menu mène à t
 Vidimost s'ouvre sur la page « Journée », à aujourd'hui, avec le curseur dans la première mesure. Des liens mènent aux jours passés. `Entrée` passe au champ suivant et `Ctrl+Entrée` enregistre. Un champ vide compte comme une absence de valeur, et non comme zéro.
 
 La page n'est accessible que depuis cette machine.
+
+## Modifier les mesures
+
+La page « Modifier les mesures », accessible depuis « Mesures », présente tous les groupes et toutes les mesures dans un seul tableau. Changez les noms, les groupes, les unités ou les décimales, puis enregistrez le tout. Vos valeurs, vos résumés et vos couleurs ne changent pas.
+
+Le nombre de décimales ne règle que l'affichage des résultats : les valeurs restent enregistrées en entier. Le type d'une mesure ne peut pas changer. Une mesure qui change de groupe se place à la fin du nouveau.
+
+Décochez « Suivie » pour retirer une mesure de la page « Journée ». Elle garde ses valeurs et reste dans les autres pages. Cochez la case de nouveau pour reprendre la saisie.
+
+Si vous importez encore un tableur, faites-y les mêmes changements de nom et de groupe, comme expliqué dans « [Importer un tableur](#importer-un-tableur) ».
 
 ## Choisir les résumés
 
@@ -71,7 +81,9 @@ La page « Importer » reprend l'historique d'un fichier `.ods`, qui doit avoir 
 
 Chaque onglet a une colonne `commentaire`, nommée sur la ligne 1 ou 2. Une case vide ou un tiret (`-`) compte comme une absence de valeur.
 
-Vidimost crée les groupes et les mesures qui manquent. On ne peut pas encore les renommer : corrigez leurs noms dans le tableur avant l'import. Vous pouvez importer le fichier plusieurs fois, car ce que Vidimost contient déjà n'est jamais remplacé. Ce qui n'a pas pu être repris est listé à la fin, avec la raison.
+Vidimost crée les groupes et les mesures qui manquent. Il reconnaît une mesure à son groupe et à son nom : si vous changez l'un des deux dans Vidimost, changez-le aussi dans le tableur, sinon le prochain import créera la mesure en double.
+
+Vous pouvez importer le fichier plusieurs fois, car ce que Vidimost contient déjà n'est jamais remplacé. Ce qui n'a pas pu être repris est listé à la fin, avec la raison.
 
 Pour un premier essai, utilisez une autre base, comme indiqué ci-dessous.
 

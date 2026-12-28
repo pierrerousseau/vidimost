@@ -62,25 +62,32 @@ from vidimost.forms import (
     ColorInput,
     DayInput,
     MeasureInput,
+    SettingsInput,
     SummaryInput,
     check_color_inputs,
     check_date_range,
     check_day,
     check_day_input,
+    check_group_names,
     check_measure,
     check_name,
+    check_settings_inputs,
     check_summary_inputs,
     make_color_input,
+    make_settings_input,
     make_summary_input,
     parse_color_inputs,
     parse_day,
     parse_day_input,
     parse_measure,
+    parse_settings_inputs,
     parse_summary_inputs,
     parse_threshold_inputs,
     read_color_inputs,
     read_day_input,
+    read_group_names,
     read_measure_input,
+    read_settings_inputs,
     read_summary_inputs,
 )
 from vidimost.history import DAY_SHEET, PERIOD_SHEETS, parse_history
@@ -111,6 +118,7 @@ from vidimost.repository import (
     read_daily_entry,
     update_color_choices,
     update_daily_entry,
+    update_measure_settings,
     update_summary_choices,
 )
 from vidimost.shades import Scale, find_automatic_numbers, make_value_scale
@@ -199,6 +207,58 @@ def submit_measure(database_path: Path) -> Response | tuple[str, HTTPStatus]:
                 )
         page = render_measures(connection, measure_input=values, measure_errors=errors)
     return page, HTTPStatus.UNPROCESSABLE_ENTITY
+
+
+def render_measure_settings(
+    connection: sqlite3.Connection,
+    group_names: Mapping[int, str] | None = None,
+    inputs: Mapping[int, SettingsInput] | None = None,
+    errors: Mapping[str, str] | None = None,
+) -> str:
+    groups, measures = list_groups(connection), list_measures(connection)
+    tracked_ids = {measure["id"] for measure in list_tracked_measures(connection)}
+    saved_names = {group["id"]: group["name"] for group in groups}
+    saved_inputs = {
+        measure["id"]: make_settings_input(measure, measure["id"] in tracked_ids)
+        for measure in measures
+    }
+    return render_template(
+        "measure_settings.html",
+        groups=groups,
+        measures=measures,
+        measure_labels=label_measures(groups, measures),
+        value_type_labels=VALUE_TYPE_LABELS,
+        # Un élément créé depuis l'ouverture de la page garde ses réglages.
+        group_names=saved_names | dict(group_names or {}),
+        settings=saved_inputs | dict(inputs or {}),
+        errors=errors or {},
+        # Ajouté à l'adresse par `submit_measure_settings`.
+        is_saved="saved" in request.args,
+    )
+
+
+def show_measure_settings(database_path: Path) -> str:
+    with closing(connect(database_path)) as connection:
+        return render_measure_settings(connection)
+
+
+def submit_measure_settings(database_path: Path) -> Response | tuple[str, HTTPStatus]:
+    with closing(connect(database_path)) as connection:
+        groups, measures = list_groups(connection), list_measures(connection)
+        group_names = read_group_names(request.form, groups)
+        inputs = read_settings_inputs(request.form, measures)
+        errors = check_group_names(group_names, groups) | check_settings_inputs(
+            inputs, measures, groups
+        )
+        if errors:
+            page = render_measure_settings(connection, group_names, inputs, errors)
+            return page, HTTPStatus.UNPROCESSABLE_ENTITY
+        update_measure_settings(
+            connection,
+            {id: name.strip() for id, name in group_names.items()},
+            parse_settings_inputs(inputs),
+        )
+    return redirect(url_for("show_measure_settings", saved=1), HTTPStatus.SEE_OTHER)
 
 
 def list_number_measures(connection: sqlite3.Connection) -> list[Measure]:
@@ -531,7 +591,11 @@ def render_day(
 ) -> str:
     entry = read_daily_entry(connection, day)
     values, comment = format_values(entry["values"]), entry["comment"] or ""
+    shown_ids = {measure["id"] for measure in list_tracked_measures(connection)}
     if day_input is not None:
+        # Une mesure qui n'est plus suivie depuis l'ouverture du formulaire garde
+        # son champ : sans lui, la valeur tapée serait perdue à l'envoi suivant.
+        shown_ids |= day_input["values"].keys()
         # Une mesure créée depuis l'ouverture du formulaire garde sa valeur
         # enregistrée : un champ vide l'effacerait à l'envoi suivant.
         values, comment = values | day_input["values"], day_input["comment"]
@@ -543,7 +607,11 @@ def render_day(
         previous_day=day - timedelta(days=1) if day > date.min else None,
         next_day=day + timedelta(days=1) if day < today else None,
         groups=list_groups(connection),
-        measures=list_tracked_measures(connection),
+        measures=[
+            measure
+            for measure in list_measures(connection)
+            if measure["id"] in shown_ids
+        ],
         values=values,
         comment=comment,
         errors=errors or {},
@@ -575,7 +643,8 @@ def submit_day(
     if day is None or error is not None:
         return refuse_day(error)
     with closing(connect(database_path)) as connection:
-        measures = list_tracked_measures(connection)
+        # Suivie ou non, une mesure n'est enregistrée que si son champ est envoyé.
+        measures = list_measures(connection)
         day_input = read_day_input(request.form, measures)
         errors = check_day_input(day_input, measures)
         if errors:
@@ -636,6 +705,17 @@ def create_app(
     app.add_url_rule("/", "open_today", partial(choose_day, read_today))
     app.add_url_rule(
         "/measures", "show_measures", partial(show_measures, database_path)
+    )
+    app.add_url_rule(
+        "/measure-settings",
+        "show_measure_settings",
+        partial(show_measure_settings, database_path),
+    )
+    app.add_url_rule(
+        "/measure-settings",
+        "submit_measure_settings",
+        partial(submit_measure_settings, database_path),
+        methods=["POST"],
     )
     app.add_url_rule(
         "/summary-choices",
