@@ -2,7 +2,7 @@
 
 Vidimost conserve des données relevées chaque jour (sommeil, météo, sport…), calcule leurs résumés par semaine, par mois et par année, et montre leur évolution. Il s'utilise dans le navigateur. Le programme et les données restent sur votre machine.
 
-Le projet débute : pour l'instant, Vidimost permet de créer ses groupes et ses mesures, d'importer l'historique d'un tableur, de saisir et de corriger ses journées, et de consulter leurs résumés, mais pas encore de commenter une période ni de voir des graphiques. La suite est décrite dans les [specs](docs/specs/README.md).
+Le projet débute : pour l'instant, Vidimost permet de créer ses groupes et ses mesures, d'importer l'historique d'un tableur, de saisir et de corriger ses journées, de consulter leurs résumés et de voir l'évolution d'une mesure, mais pas encore de commenter une période. La suite est décrite dans les [specs](docs/specs/README.md).
 
 ## Installer
 
@@ -41,6 +41,14 @@ Passez la souris sur une case : sa ligne et sa colonne sont entourées, pour ret
 Les semaines vont du lundi au dimanche et suivent la norme ISO 8601 : la semaine `2025-S01` va du 30 décembre 2024 au 5 janvier 2025.
 
 Le lien « Jours » montre les valeurs de chaque journée, telles que vous les avez saisies, une année à la fois. Toutes les mesures de type nombre y figurent, même sans résumé choisi. Cliquez sur une date pour corriger sa journée.
+
+## Voir l'évolution d'une mesure
+
+La page « Évolution » montre la courbe d'une mesure de type nombre. Elle s'ouvre sur la première, par mois, sur un an. Choisissez la mesure, la durée que couvre chaque point, le résumé et les dates, puis « Afficher ». Les boutons « 3 mois », « 1 an » et « Tout » montrent une période qui finit aujourd'hui.
+
+Par jour, la courbe montre les valeurs telles que vous les avez saisies. Par semaine, mois ou année, elle montre un résumé, même s'il n'est pas choisi pour cette mesure. Elle s'interrompt quand il n'y a pas de valeur. Un losange marque une période incomplète.
+
+Passez la souris sur le graphique pour lire la date et la valeur exacte du point le plus proche. Au clavier, allez au graphique avec `Tab`, puis utilisez les flèches gauche et droite, ou `Début` et `Fin`.
 
 ## Importer un tableur
 

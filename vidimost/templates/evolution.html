@@ -1,0 +1,104 @@
+{% extends "base.html" %}
+{% set menu_entry = "evolution" %}
+{% from "fields.html" import error_attributes, error_message %}
+{% macro point_label(point, unit) %}
+{{- point.name }} : {{ point.text }}{% if unit %} {{ unit }}{% endif %}{% if point.is_incomplete %} (incomplète){% endif %}
+{%- endmacro %}
+{% block title %}Évolution{% endblock %}
+{% block content %}
+      <h1>Évolution</h1>
+      {% if measure %}
+      {% set period = "du %s au %s" % (start_label, end_label) %}
+      <form class="chart-choices" action="{{ url_for('show_evolution') }}" autocomplete="off">
+        <p>
+          <label for="measure">Mesure</label>
+          <select id="measure" name="measure">
+            {% for id, label in measure_labels.items() %}
+            <option value="{{ id }}"{% if id == measure.id %} selected{% endif %}>{{ label }}</option>
+            {% endfor %}
+          </select>
+        </p>
+        <p>
+          <label for="span">Un point par</label>
+          <select id="span" name="span">
+            {% for value, label in span_labels.items() %}
+            <option value="{{ value }}"{% if value == span %} selected{% endif %}>{{ label }}</option>
+            {% endfor %}
+          </select>
+        </p>
+        {% if span != "day" %}
+        <p>
+          <label for="summary">Résumé</label>
+          <select id="summary" name="summary">
+            {% for value, label in summary_labels.items() %}
+            <option value="{{ value }}"{% if value == summary_type %} selected{% endif %}>{{ label }}</option>
+            {% endfor %}
+          </select>
+        </p>
+        {% elif asked_type %}
+        {# Sans effet par jour, mais gardé pour le retour aux périodes. #}
+        <input type="hidden" name="summary" value="{{ asked_type }}">
+        {% endif %}
+        <p>
+          <label for="start">Du</label>
+          <input type="date" id="start" name="start" value="{{ start_text }}"{{ error_attributes("start", errors.start) }}>
+        </p>
+        <p>
+          <label for="end">Au</label>
+          <input type="date" id="end" name="end" value="{{ end_text }}"{{ error_attributes("end", errors.end) }}>
+        </p>
+        {# Le premier bouton est celui que la touche Entrée utilise. #}
+        <button>Afficher</button>
+        <div role="group" aria-labelledby="shortcuts-label">
+          <span id="shortcuts-label">Jusqu'à aujourd'hui :</span>
+          {% for value, label in shortcut_labels.items() %}
+          <button name="shortcut" value="{{ value }}" formnovalidate>{{ label }}</button>
+          {% endfor %}
+        </div>
+      </form>
+      {{ error_message("start", errors.start) }}
+      {{ error_message("end", errors.end) }}
+      {% if chart %}
+      <figure>
+        <figcaption id="chart-title">{{ measure_labels[measure.id] }}{% if measure.unit %} ({{ measure.unit }}){% endif %}{% if span != "day" %}, {{ summary_labels[summary_type] }}{% endif %} par {{ span_labels[span] }}, {{ period }}</figcaption>
+        {# La page s'ouvre sur le dernier point ; evolution.js montre les autres. #}
+        {% set last = chart.points | last %}
+        {% set last_label = point_label(last.point, measure.unit) %}
+        <p id="reading">{{ last_label }}</p>
+        <svg class="chart" viewBox="0 0 {{ width }} {{ height }}" tabindex="0" role="slider" aria-labelledby="chart-title" aria-valuemin="1" aria-valuemax="{{ chart.points | length }}" aria-valuenow="{{ chart.points | length }}" aria-valuetext="{{ last_label }}">
+          {% if measure.unit %}
+          <text x="0" y="16" class="unit">{{ measure.unit }}</text>
+          {% endif %}
+          {% for tick in chart.value_ticks %}
+          <line x1="{{ chart.left }}" x2="{{ right }}" y1="{{ tick.position }}" y2="{{ tick.position }}" />
+          <text x="{{ chart.left - 10 }}" y="{{ tick.position }}" class="value-label">{{ tick.label }}</text>
+          {% endfor %}
+          {% for tick in chart.date_ticks %}
+          <line x1="{{ tick.position }}" x2="{{ tick.position }}" y1="{{ bottom + 8 }}" y2="{{ bottom + 14 }}" class="date-mark" />
+          <text x="{{ tick.position }}" y="{{ height - 8 }}" class="date-label">{{ tick.label }}</text>
+          {% endfor %}
+          {% for line in chart.lines %}
+          <polyline points="{{ line }}" />
+          {% endfor %}
+          {% for plotted in chart.points %}
+          {% set label = point_label(plotted.point, measure.unit) %}
+          {% if plotted.point.is_incomplete %}
+          <path d="M{{ plotted.x }},{{ plotted.y }} m0,-7 l7,7 -7,7 -7,-7 z" data-label="{{ label }}" />
+          {% else %}
+          <circle cx="{{ plotted.x }}" cy="{{ plotted.y }}" r="2.5" data-label="{{ label }}" />
+          {% endif %}
+          {% endfor %}
+          <circle id="marker" cx="{{ last.x }}" cy="{{ last.y }}" r="11" />
+        </svg>
+        {% if chart.points | selectattr("point.is_incomplete") | list %}
+        <p>Un losange marque une période incomplète.</p>
+        {% endif %}
+      </figure>
+      <script src="{{ url_for('static', filename='evolution.js') }}"></script>
+      {% elif not errors %}
+      <p class="info">Cette mesure n'a aucun résultat {{ period }}.</p>
+      {% endif %}
+      {% else %}
+      <p class="info">Aucune mesure de type nombre n'existe. <a href="{{ url_for('show_measures') }}">Créez-en une</a>.</p>
+      {% endif %}
+{% endblock %}

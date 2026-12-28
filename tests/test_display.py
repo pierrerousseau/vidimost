@@ -3,6 +3,7 @@ from datetime import date, timedelta
 import pytest
 
 from vidimost.display import (
+    find_period_start,
     format_day,
     format_number,
     format_period,
@@ -106,6 +107,19 @@ def test_format_period(period_type: PeriodType, start_day: date, expected: str) 
 )
 def test_format_week_days(monday: date, expected: str) -> None:
     assert format_week_days(monday) == expected
+
+
+@pytest.mark.parametrize(
+    ("period_type", "day", "expected"),
+    [
+        ("week", date(2025, 1, 5), date(2024, 12, 30)),
+        ("week", date(2024, 12, 30), date(2024, 12, 30)),
+        ("month", date(2024, 2, 29), date(2024, 2, 1)),
+        ("year", date(2026, 12, 31), date(2026, 1, 1)),
+    ],
+)
+def test_find_period_start(period_type: PeriodType, day: date, expected: date) -> None:
+    assert find_period_start(period_type, day) == expected
 
 
 @pytest.mark.parametrize(

@@ -195,6 +195,7 @@ button,
   cursor: pointer;
 }
 button[type="button"],
+button[name="shortcut"],
 nav button,
 ::file-selector-button {
   background: var(--heading);
@@ -323,4 +324,88 @@ main:has(.summary-table) {
 .summary-table .days {
   display: block;
   font-weight: normal;
+}
+
+/* Page « Évolution ». Les tailles du graphique sont dans l'unité du dessin, qui
+   s'agrandit avec la fenêtre. */
+.chart-choices {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 0.5rem 1rem;
+}
+.chart-choices p {
+  margin: 0;
+}
+.chart-choices p > input {
+  width: auto;
+}
+/* Un champ de date est sinon plus haut qu'une liste, ce qui décale son libellé. */
+.chart-choices :is(input, select, button) {
+  height: 2.5rem;
+}
+.chart-choices [role="group"] {
+  flex-basis: 100%;
+}
+.chart-choices select:not(#measure) {
+  width: auto;
+}
+figure {
+  margin: 1.5rem 0;
+}
+figcaption {
+  margin-bottom: 0.75rem;
+  overflow-wrap: anywhere;
+}
+#reading {
+  margin: 0 0 0.75rem;
+  font-weight: 600;
+}
+/* Le texte passe à la ligne selon le point lu : sans place réservée, le graphique
+   sauterait sous la souris. */
+@media (max-width: 56rem) {
+  #reading {
+    min-height: 3lh;
+  }
+}
+.chart {
+  display: block;
+  width: 100%;
+}
+.chart text {
+  fill: var(--ink);
+  font-size: 15px;
+}
+.chart .value-label {
+  text-anchor: end;
+  dominant-baseline: central;
+}
+.chart .date-label {
+  text-anchor: middle;
+}
+.chart line {
+  stroke: var(--line);
+}
+.chart .date-mark {
+  stroke: var(--field-border);
+}
+.chart polyline {
+  fill: none;
+  stroke: var(--ink);
+  stroke-width: 1.5;
+  stroke-linejoin: round;
+}
+.chart circle {
+  fill: var(--ink);
+}
+.chart path {
+  fill: var(--page);
+  stroke: var(--ink);
+  stroke-width: 1.5;
+}
+/* Entoure le point lu, sans le cacher. */
+.chart #marker {
+  fill: none;
+  stroke: var(--ink);
+  stroke-width: 2;
 }

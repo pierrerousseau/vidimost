@@ -11,6 +11,7 @@
       {% for entry, url, label in [
         ("day", url_for("choose_day"), "Journée"),
         ("summaries", url_for("show_summaries", period_type="week"), "Résumés"),
+        ("evolution", url_for("show_evolution"), "Évolution"),
         ("measures", url_for("show_measures"), "Mesures"),
         ("import", url_for("show_import"), "Importer"),
       ] %}

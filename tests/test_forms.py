@@ -3,6 +3,7 @@ from datetime import date
 import pytest
 
 from vidimost.forms import (
+    check_date_range,
     check_day,
     check_day_input,
     check_measure,
@@ -139,6 +140,31 @@ def test_check_day(text: str, message: str | None) -> None:
     else:
         assert error is not None
         assert message in error
+
+
+@pytest.mark.parametrize(
+    ("start", "end", "expected"),
+    [
+        ("2026-03-13", "2026-03-14", {}),
+        ("2026-03-14", "2026-03-14", {}),
+        ("0999-12-31", "2026-03-14", {}),
+        (
+            "2026-03-15",
+            "2026-03-14",
+            {"start": "La date de début est après la date de fin."},
+        ),
+        (
+            "2026-02-30",
+            "",
+            {
+                "start": "La date « 2026-02-30 » n'existe pas.",
+                "end": "La date de fin est vide.",
+            },
+        ),
+    ],
+)
+def test_check_date_range(start: str, end: str, expected: dict[str, str]) -> None:
+    assert check_date_range(start, end) == expected
 
 
 def make_measure(id: int, name: str, value_type: ValueType) -> Measure:

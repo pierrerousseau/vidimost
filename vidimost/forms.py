@@ -82,6 +82,24 @@ def check_day(text: str, day: date | None, today: date) -> str | None:
     return None
 
 
+def check_date(label: str, text: str) -> str | None:
+    if not text:
+        return f"{label} est vide."
+    return None if parse_day(text) else f"La date « {text} » n'existe pas."
+
+
+def check_date_range(start_text: str, end_text: str) -> dict[str, str]:
+    """Rend le message à afficher pour chaque date refusée."""
+    errors = {
+        "start": check_date("La date de début", start_text),
+        "end": check_date("La date de fin", end_text),
+    }
+    # Deux dates écrites AAAA-MM-JJ se comparent comme des textes.
+    if not any(errors.values()) and start_text > end_text:
+        return {"start": "La date de début est après la date de fin."}
+    return {name: error for name, error in errors.items() if error is not None}
+
+
 def check_name(label: str, name: str) -> str | None:
     """Rend le message à afficher si le nom est refusé."""
     if not name:

@@ -1,12 +1,13 @@
 """Pages de Vidimost."""
 
 import sqlite3
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Collection, Mapping
 from contextlib import closing
 from datetime import date, timedelta
 from functools import partial
 from http import HTTPStatus
 from pathlib import Path
+from typing import cast
 
 from flask import (
     Flask,
@@ -19,6 +20,13 @@ from flask import (
 )
 from werkzeug.wrappers import Response
 
+from vidimost.chart import (
+    HEIGHT,
+    MARGIN_BOTTOM,
+    MARGIN_RIGHT,
+    WIDTH,
+    make_chart,
+)
 from vidimost.database import connect
 from vidimost.day_table import make_day_headings, make_day_rows
 from vidimost.display import (
@@ -31,11 +39,24 @@ from vidimost.display import (
     label_measures,
 )
 from vidimost.errors import SpreadsheetError
+from vidimost.evolution import (
+    POINT_SPAN_LABELS,
+    SHORTCUT_LABELS,
+    Point,
+    PointSpan,
+    choose_summary_type,
+    find_shortcut_start,
+    label_available_types,
+    make_day_points,
+    make_period_points,
+    pick_period_values,
+)
 from vidimost.forms import (
     BLANK_MEASURE,
     DayInput,
     MeasureInput,
     SummaryInput,
+    check_date_range,
     check_day,
     check_day_input,
     check_measure,
@@ -53,11 +74,15 @@ from vidimost.forms import (
 from vidimost.history import DAY_SHEET, PERIOD_SHEETS, parse_history
 from vidimost.importer import ImportReport, import_history
 from vidimost.repository import (
+    Measure,
     NameTakenError,
     PeriodType,
+    SummaryType,
     create_group,
     create_measure,
+    list_days,
     list_groups,
+    list_measure_values,
     list_measures,
     list_period_results,
     list_periods,
@@ -236,6 +261,112 @@ def show_day_values(database_path: Path, year: int | None = None) -> str:
     )
 
 
+def read_choice[Option: int | str](
+    name: str, options: Collection[Option]
+) -> Option | None:
+    """Lit un choix dans l'adresse. `None` veut dire qu'il n'y figure pas."""
+    text = request.args.get(name)
+    if text is None:
+        return None
+    choice = next((option for option in options if str(option) == text), None)
+    if choice is None:
+        abort(404, "Un choix de cette adresse n'existe pas.")
+    return choice
+
+
+def read_date_range(first_day: date, today: date) -> tuple[str, str]:
+    """Lit les dates telles que tapées. Un raccourci l'emporte sur elles."""
+    shortcut = read_choice("shortcut", SHORTCUT_LABELS)
+    start = find_shortcut_start(shortcut or "year", first_day, today).isoformat()
+    end = today.isoformat()
+    if shortcut is not None:
+        return start, end
+    return request.args.get("start", start), request.args.get("end", end)
+
+
+def list_points(
+    connection: sqlite3.Connection,
+    measure: Measure,
+    span: PointSpan,
+    summary_type: SummaryType,
+    start: date,
+    end: date,
+    today: date,
+) -> list[Point]:
+    if span == "day":
+        values = {
+            day: value
+            for day, value in list_measure_values(connection, measure["id"]).items()
+            if not isinstance(value, str)
+        }
+        return make_day_points(values, start, end)
+    results = list_period_results(connection, span)
+    return make_period_points(
+        span,
+        summary_type,
+        # La base impose des décimales à toute mesure de type nombre.
+        cast(int, measure["decimals"]),
+        pick_period_values(results, measure["id"], summary_type),
+        start,
+        end,
+        today,
+    )
+
+
+def show_evolution(
+    database_path: Path, read_today: Callable[[], date]
+) -> tuple[str, HTTPStatus]:
+    today = read_today()
+    with closing(connect(database_path)) as connection:
+        measures = {
+            measure["id"]: measure
+            for measure in list_measures(connection)
+            if measure["value_type"] == "number"
+        }
+        if not measures:
+            return render_template("evolution.html", measure=None), HTTPStatus.OK
+        labels = label_measures(list_groups(connection), list(measures.values()))
+        measure = measures[read_choice("measure", labels) or next(iter(labels))]
+        span = read_choice("span", POINT_SPAN_LABELS) or "month"
+        asked_type = read_choice("summary", RESULT_LABELS)
+        summary_choice = list_summary_choices(connection)[measure["id"]]
+        summary_type = choose_summary_type(summary_choice, asked_type)
+        first_day = min(list_days(connection), default=today)
+        start_text, end_text = read_date_range(first_day, today)
+        start, end = parse_day(start_text), parse_day(end_text)
+        errors = check_date_range(start_text, end_text)
+        points: list[Point] = []
+        if start and end and not errors:
+            # Une date très éloignée donnerait des centaines de milliers de jours vides.
+            shown_days = max(start, first_day), min(end, today)
+            points = list_points(
+                connection, measure, span, summary_type, *shown_days, today
+            )
+    has_value = any(point["value"] is not None for point in points)
+    page = render_template(
+        "evolution.html",
+        measure_labels=labels,
+        measure=measure,
+        span_labels=POINT_SPAN_LABELS,
+        span=span,
+        summary_labels=label_available_types(summary_choice),
+        summary_type=summary_type,
+        asked_type=asked_type,
+        shortcut_labels=SHORTCUT_LABELS,
+        start_text=start_text,
+        end_text=end_text,
+        errors=errors,
+        start_label=start and format_day(start),
+        end_label=end and format_day(end),
+        chart=make_chart(points) if has_value else None,
+        width=WIDTH,
+        height=HEIGHT,
+        right=WIDTH - MARGIN_RIGHT,
+        bottom=HEIGHT - MARGIN_BOTTOM,
+    )
+    return page, HTTPStatus.UNPROCESSABLE_ENTITY if errors else HTTPStatus.OK
+
+
 def choose_day(read_today: Callable[[], date]) -> Response:
     """Mène à la journée demandée par le champ de date, ou à aujourd'hui."""
     day = request.args.get("day") or read_today().isoformat()
@@ -381,6 +512,11 @@ def create_app(
     show_values = partial(show_day_values, database_path)
     app.add_url_rule("/summaries/day", "show_day_values", show_values)
     app.add_url_rule("/summaries/day/<int:year>", "show_day_values", show_values)
+    app.add_url_rule(
+        "/evolution",
+        "show_evolution",
+        partial(show_evolution, database_path, read_today),
+    )
     app.add_url_rule("/days", "choose_day", partial(choose_day, read_today))
     app.add_url_rule(
         "/days/<day_text>", "show_day", partial(show_day, database_path, read_today)

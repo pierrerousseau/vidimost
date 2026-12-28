@@ -27,6 +27,7 @@ EXTERNAL_URL = re.compile(r"(?:https?:)?//\w")
 MENU = [
     ("/days", "Journée"),
     ("/summaries/week", "Résumés"),
+    ("/evolution", "Évolution"),
     ("/measures", "Mesures"),
     ("/import", "Importer"),
 ]
@@ -91,7 +92,7 @@ def test_measures_shows_groups_and_settings_in_order(
     "page",
     [
         *("/measures", "/summary-choices", "/summaries/week", "/import"),
-        *("/summaries/day", "/days/2026-03-14", "/days/2026-02-30"),
+        *("/summaries/day", "/evolution", "/days/2026-03-14", "/days/2026-02-30"),
     ],
 )
 def test_pages_reference_no_other_server(client: FlaskClient, page: str) -> None:
@@ -124,6 +125,7 @@ def read_menu(html: str) -> tuple[list[tuple[str, str]], list[str]]:
         ("/summaries/week", "Résumés"),
         ("/summaries/month", "Résumés"),
         ("/summaries/year", "Résumés"),
+        ("/evolution", "Évolution"),
         ("/measures", "Mesures"),
         ("/summary-choices", "Mesures"),
         ("/import", "Importer"),
@@ -1134,3 +1136,380 @@ def test_day_values_need_a_day(filled_client: FlaskClient) -> None:
     assert "Aucune mesure" not in html
     assert "Aucune journée n'est enregistrée." in html
     assert "<table" not in html
+
+
+def read_points(html: str) -> list[tuple[float, float]]:
+    """Rend la position de chaque point du graphique."""
+    points: list[tuple[str, str]] = re.findall(r'<circle cx="(.*?)" cy="(.*?)"', html)
+    return [(float(x), float(y)) for x, y in points]
+
+
+def read_labels(html: str, kind: str) -> list[str]:
+    labels: list[str] = re.findall(rf'<text [^>]*class="{kind}">(.*?)</text>', html)
+    return labels
+
+
+def test_evolution_lists_every_number_measure_by_group(
+    summary_client: FlaskClient,
+) -> None:
+    # « sport » précède « météo », et la « pluie » de « météo » n'est plus suivie.
+    assert read_select(summary_client.get("/evolution").text, "measure") == [
+        *("*sport – &lt;b&gt;pas&lt;/b&gt;", "sport – pluie"),
+        *("météo – température", "météo – pluie"),
+    ]
+
+
+def read_dates(html: str) -> list[str]:
+    dates: list[str] = re.findall(r'<input type="date" [^>]*value="(.*?)"', html)
+    return dates
+
+
+def test_evolution_opens_on_the_first_measure_by_month_over_a_year(
+    results_client: FlaskClient,
+) -> None:
+    html = results_client.get("/evolution").text
+    # Les valeurs de 2024 et de janvier 2025 sont hors de l'année affichée. Seul le
+    # mois en cours, incomplet, a une valeur.
+    assert read_points(html) == []
+    assert html.count("<path ") == 1
+    assert read_select(html, "span") == ["jour", "semaine", "*mois", "année"]
+    assert "minimum par mois, du samedi 15 mars 2025 au dimanche 15 mars 2026" in html
+    assert read_dates(html) == ["2025-03-15", "2026-03-15"]
+    assert read_labels(html, "value-label") == ["0"]
+
+
+def test_evolution_shows_the_chosen_measure_with_its_unit(
+    results_client: FlaskClient,
+) -> None:
+    html = results_client.get("/evolution?measure=1&span=day").text
+    assert "*météo – température" in read_options(html)
+    assert "météo – température (°C) par jour, du" in html
+    assert read_labels(html, "unit") == ["°C"]
+    assert read_labels(html, "value-label") == ["12,55"]
+
+
+def test_evolution_has_no_unit_label_without_a_unit(
+    results_client: FlaskClient,
+) -> None:
+    assert read_labels(results_client.get("/evolution").text, "unit") == []
+
+
+def test_evolution_has_a_point_per_value_and_breaks_on_a_missing_one(
+    day_client: FlaskClient, database_path: Path
+) -> None:
+    with closing(connect(database_path)) as connection:
+        _ = connection.executescript(
+            """
+            INSERT INTO daily_entry (day, comment)
+            VALUES
+                ('2025-03-14', NULL), ('2025-03-15', NULL), ('2025-03-16', 'repos'),
+                ('2025-03-17', NULL), ('2025-03-18', NULL);
+            INSERT INTO daily_value (measure_id, value_type, day, number_value)
+            VALUES
+                (9, 'number', '2025-03-14', 99), (9, 'number', '2025-03-15', 1),
+                (9, 'number', '2025-03-17', 4), (9, 'number', '2025-03-18', 2);
+            """
+        )
+    html = day_client.get("/evolution?measure=9&span=day").text
+    # La veille de la période affichée n'a pas de point.
+    (first_x, bottom), (second_x, top), (third_x, _) = read_points(html)
+    assert first_x < second_x < third_x
+    assert bottom > top
+    lines: list[str] = re.findall(r'<polyline points="(.*?)"', html)
+    assert [line.split()[0] for line in lines] == [f"{second_x},{top}"]
+    assert read_labels(html, "value-label")[0] == "1"
+
+
+def test_evolution_says_when_the_measure_has_no_result(
+    results_client: FlaskClient,
+) -> None:
+    html = results_client.get("/evolution?measure=9").text
+    assert (
+        "Cette mesure n'a aucun résultat du samedi 15 mars 2025 au dimanche 15 mars"
+        in html
+    )
+    assert "<svg" not in html
+    assert "*météo – pluie" in read_options(html)
+
+
+def test_evolution_invites_to_create_a_number_measure(client: FlaskClient) -> None:
+    for page in ("/evolution", "/evolution?measure=1"):
+        html = client.get(page).text
+        assert "Aucune mesure de type nombre n'existe." in html
+        assert '<a href="/measures">Créez-en une</a>' in html
+        assert "<select" not in html
+
+
+@pytest.mark.parametrize(
+    "choice",
+    [
+        # La mesure 2 est un texte.
+        *("measure=2", "measure=99", "measure=", "measure=température", "measure=01"),
+        *("span=decade", "summary=median", "summary=", "shortcut=decade"),
+    ],
+)
+def test_evolution_refuses_an_unknown_choice(
+    filled_client: FlaskClient, choice: str
+) -> None:
+    assert filled_client.get(f"/evolution?{choice}").status_code == 404
+
+
+@pytest.fixture
+def weighted_client(results_client: FlaskClient, database_path: Path) -> FlaskClient:
+    """Donne deux valeurs à « température » en mars 2026, de poids 3 et 1."""
+    with closing(connect(database_path)) as connection:
+        _ = connection.executescript(
+            """
+            INSERT INTO daily_entry (day) VALUES ('2026-03-13');
+            INSERT INTO daily_value (measure_id, value_type, day, number_value)
+            VALUES
+                (1, 'number', '2026-03-13', 10), (9, 'number', '2026-03-13', 3),
+                (9, 'number', '2026-03-14', 1);
+            """
+        )
+    return results_client
+
+
+def read_select(html: str, name: str) -> list[str]:
+    return read_options(
+        html.partition(f'<select id="{name}"')[2].partition("</select>")[0]
+    )
+
+
+@pytest.mark.parametrize("span", ["week", "month"])
+@pytest.mark.parametrize(
+    ("summary_type", "expected"),
+    [
+        ("mean", "11,275"),
+        # Ni le minimum ni la progression ne sont choisis pour cette mesure.
+        ("min", "10"),
+        ("max", "12,55"),
+        ("change", "15,55"),
+        ("weighted_mean", "10,6375"),
+    ],
+)
+def test_evolution_shows_each_summary_of_a_period(
+    weighted_client: FlaskClient, span: str, summary_type: str, expected: str
+) -> None:
+    url = f"/evolution?measure=1&span={span}&summary={summary_type}"
+    html = weighted_client.get(url).text
+    # Une seule période a une valeur, donc une seule graduation, sans arrondi.
+    assert read_labels(html, "value-label") == [expected]
+
+
+def test_evolution_keeps_the_whole_summary_of_a_period_partly_shown(
+    results_client: FlaskClient,
+) -> None:
+    html = results_client.get("/evolution?measure=3&span=year&summary=max").text
+    # Le maximum de 2025, 1 230, date de janvier, avant le début de l'année affichée.
+    # Celui de 2026 est zéro.
+    assert read_labels(html, "value-label") == ["0", "500", "1000"]
+    assert "(°C)" not in html
+    assert "sport – &lt;b&gt;pas&lt;/b&gt;, maximum par année, du" in html
+
+
+def test_evolution_gives_an_incomplete_period_another_shape(
+    results_client: FlaskClient,
+) -> None:
+    html = results_client.get("/evolution?measure=3&span=year&summary=max").text
+    assert len(read_points(html)) == 1
+    assert html.count("<path ") == 1
+    assert "Un losange marque une période incomplète." in html
+    html = results_client.get("/evolution?measure=3&span=day").text
+    assert "<path " not in html
+    assert "losange" not in html
+
+
+def test_evolution_offers_the_weighted_mean_only_with_a_weight(
+    results_client: FlaskClient,
+) -> None:
+    html = results_client.get("/evolution?measure=1&span=week").text
+    assert read_select(html, "span") == ["jour", "*semaine", "mois", "année"]
+    assert read_select(html, "summary") == [
+        *("*moyenne", "minimum", "maximum", "progression", "moyenne pondérée"),
+    ]
+    html = results_client.get("/evolution?measure=3&span=week").text
+    # Le minimum est le premier résumé choisi pour cette mesure.
+    assert read_select(html, "summary") == [
+        *("moyenne", "*minimum", "maximum", "progression"),
+    ]
+
+
+def test_evolution_replaces_a_summary_that_the_measure_lacks(
+    results_client: FlaskClient,
+) -> None:
+    url = "/evolution?measure=3&span=month&summary=weighted_mean"
+    assert "*minimum" in read_select(results_client.get(url).text, "summary")
+
+
+def test_evolution_by_day_only_keeps_a_summary_already_asked(
+    results_client: FlaskClient,
+) -> None:
+    html = results_client.get("/evolution?span=day").text
+    assert 'name="summary"' not in html
+    html = results_client.get("/evolution?span=day&summary=max").text
+    assert '<input type="hidden" name="summary" value="max">' in html
+
+
+@pytest.mark.parametrize(
+    ("shortcut", "start", "point_count"),
+    [("quarter", "2025-12-15", 1), ("year", "2025-03-15", 1), ("all", "2024-12-30", 3)],
+)
+def test_evolution_shortcuts_end_today_and_keep_the_other_choices(
+    results_client: FlaskClient, shortcut: str, start: str, point_count: int
+) -> None:
+    # Le formulaire envoie aussi les dates affichées, même invalides.
+    url = "/evolution?measure=3&span=day&summary=max&start=&end=2025-01-05"
+    html = results_client.get(f"{url}&shortcut={shortcut}").text
+    assert read_dates(html) == [start, "2026-03-15"]
+    assert len(read_points(html)) == point_count
+    assert "*sport – &lt;b&gt;pas&lt;/b&gt;" in read_select(html, "measure")
+    assert "*jour" in read_select(html, "span")
+    assert 'name="summary" value="max"' in html
+
+
+@pytest.mark.parametrize(
+    ("start", "end", "point_count"),
+    [
+        # Les deux bornes sont comprises.
+        ("2024-12-30", "2025-01-05", 2),
+        ("2024-12-31", "2025-01-05", 1),
+        ("2024-12-30", "2025-01-04", 1),
+        ("2025-01-05", "2025-01-05", 1),
+        # Des dates très éloignées ne calculent pas des siècles de jours vides.
+        ("0001-01-01", "9999-12-31", 3),
+    ],
+)
+def test_evolution_shows_only_the_chosen_dates(
+    results_client: FlaskClient, start: str, end: str, point_count: int
+) -> None:
+    url = f"/evolution?measure=3&span=day&start={start}&end={end}"
+    html = results_client.get(url).text
+    assert len(read_points(html)) == point_count
+    assert read_dates(html) == [start, end]
+
+
+@pytest.mark.parametrize("span", ["week", "month", "year"])
+def test_evolution_shows_only_the_periods_of_the_chosen_dates(
+    results_client: FlaskClient, span: str
+) -> None:
+    url = f"/evolution?measure=3&span={span}&summary=max"
+    # Toutes les périodes, sans déborder du calendrier.
+    html = results_client.get(f"{url}&start=0001-01-01&end=9999-12-31").text
+    assert html.count("<path ") == 1
+    # Le 30 décembre 2024 et le 5 janvier 2025 sont dans la même semaine.
+    assert len(read_points(html)) == (1 if span == "week" else 2)
+    html = results_client.get(f"{url}&start=2025-01-02&end=2025-01-03").text
+    assert read_labels(html, "value-label") == ["1230"]
+
+
+@pytest.mark.parametrize(
+    ("start", "end", "field", "message"),
+    [
+        (
+            "2026-02-30",
+            "2026-03-01",
+            "start",
+            "La date « 2026-02-30 » n&#39;existe pas.",
+        ),
+        ("2026-02-01", "hier", "end", "La date « hier » n&#39;existe pas."),
+        ("", "2026-03-01", "start", "La date de début est vide."),
+        (
+            "2026-03-02",
+            "2026-03-01",
+            "start",
+            "La date de début est après la date de fin.",
+        ),
+    ],
+)
+def test_evolution_explains_refused_dates_and_keeps_the_choices(
+    results_client: FlaskClient, start: str, end: str, field: str, message: str
+) -> None:
+    url = f"/evolution?measure=1&span=week&summary=max&start={start}&end={end}"
+    response = results_client.get(url)
+    html = response.text
+    assert response.status_code == 422
+    assert f'<p id="{field}-error" role="alert">{message}</p>' in html
+    assert html.count('role="alert"') == 1
+    assert f'aria-describedby="{field}-error"' in html
+    assert read_dates(html) == [start, end]
+    assert "*météo – température" in read_select(html, "measure")
+    assert "*semaine" in read_select(html, "span")
+    assert "*maximum" in read_select(html, "summary")
+    assert "<svg" not in html
+    assert "aucun résultat" not in html
+
+
+@pytest.mark.parametrize(
+    ("start", "end"), [("2020-01-01", "2020-12-31"), ("2026-04-01", "2026-05-01")]
+)
+def test_evolution_has_no_result_outside_recorded_days(
+    results_client: FlaskClient, start: str, end: str
+) -> None:
+    for span in ("day", "week", "month"):
+        url = f"/evolution?measure=3&span={span}&start={start}&end={end}"
+        response = results_client.get(url)
+        assert response.status_code == 200
+        assert "Cette mesure n'a aucun résultat du" in response.text
+
+
+def test_evolution_has_no_result_without_any_day(filled_client: FlaskClient) -> None:
+    for url in ("/evolution", "/evolution?shortcut=all"):
+        assert "Cette mesure n'a aucun résultat du" in filled_client.get(url).text
+
+
+def read_point_labels(html: str) -> list[str]:
+    labels: list[str] = re.findall(r'data-label="(.*?)"', html)
+    return labels
+
+
+@pytest.mark.parametrize(
+    ("choices", "expected"),
+    [
+        # Une valeur quotidienne est affichée telle que saisie.
+        (
+            "measure=1&span=day",
+            ["dimanche 5 janvier 2025 : -3 °C", "samedi 14 mars 2026 : 12,55 °C"],
+        ),
+        # Un résumé l'est comme dans le tableau des résumés, avec ses décimales.
+        (
+            "measure=1&span=week&summary=max",
+            [
+                "2025-S01, du 30 décembre 2024 au 5 janvier 2025 : -3 °C",
+                "2026-S11, du 9 au 15 mars 2026 : 13 °C (incomplète)",
+            ],
+        ),
+        (
+            "measure=3&span=month&summary=change",
+            ["2025-01 : +30,0", "2026-03 : -1230,0 (incomplète)"],
+        ),
+        (
+            "measure=3&span=year&summary=min",
+            ["2024 : 1200,0", "2025 : 1230,0", "2026 : 0,0 (incomplète)"],
+        ),
+    ],
+)
+def test_evolution_names_each_point_with_its_exact_value(
+    results_client: FlaskClient, choices: str, expected: list[str]
+) -> None:
+    html = results_client.get(f"/evolution?shortcut=all&{choices}").text
+    assert read_point_labels(html) == expected
+    # La page s'ouvre sur le dernier point, annoncé aussi à un lecteur d'écran.
+    assert f'<p id="reading">{expected[-1]}</p>' in html
+    assert f'aria-valuetext="{expected[-1]}"' in html
+    count = len(expected)
+    assert f'aria-valuemax="{count}" aria-valuenow="{count}"' in html
+
+
+def test_evolution_chart_is_read_with_the_keyboard(
+    results_client: FlaskClient,
+) -> None:
+    html = results_client.get("/evolution").text
+    assert 'tabindex="0" role="slider" aria-labelledby="chart-title"' in html
+    assert '<script src="/static/evolution.js"></script>' in html
+    assert results_client.get("/static/evolution.js").status_code == 200
+
+
+def test_evolution_script_needs_a_chart(filled_client: FlaskClient) -> None:
+    for page in ("/evolution", "/evolution?start="):
+        assert "evolution.js" not in filled_client.get(page).text

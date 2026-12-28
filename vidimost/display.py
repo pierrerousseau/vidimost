@@ -82,6 +82,14 @@ def format_day(day: date) -> str:
     return f"{WEEKDAYS[day.weekday()]} {format_day_number(day)} {month} {day.year}"
 
 
+def find_period_start(period_type: PeriodType, day: date) -> date:
+    if period_type == "week":
+        return day - timedelta(days=day.weekday())
+    if period_type == "month":
+        return day.replace(day=1)
+    return day.replace(month=1, day=1)
+
+
 def find_period_end(period_type: PeriodType, start_day: date) -> date:
     if period_type == "week":
         return start_day + timedelta(days=6)
