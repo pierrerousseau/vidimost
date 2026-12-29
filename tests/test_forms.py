@@ -444,6 +444,21 @@ def test_settings_inputs_become_settings() -> None:
     }
 
 
+def test_settings_keep_the_received_order() -> None:
+    fields = {
+        "group_name-3": "météo",
+        **make_settings_fields(4, "3", "ciel"),
+        "group_name-99": "inconnu",
+        "group_name-1": "sport",
+        **make_settings_fields(2, "1", "score"),
+        **make_settings_fields(99, "1", "inconnue"),
+        **make_settings_fields(1, "1", "pas"),
+    }
+    # Le groupe 2 et la mesure 3 ne sont pas reçus.
+    assert list(read_group_names(fields, GROUPS)) == [3, 1]
+    assert list(read_settings_inputs(fields, GROUPED_MEASURES)) == [4, 2, 1]
+
+
 @pytest.mark.parametrize("missing", ["group_id-1", "unit-1", "decimals-1"])
 def test_read_settings_inputs_needs_every_field(missing: str) -> None:
     fields = make_settings_fields(1, "1", "pas")

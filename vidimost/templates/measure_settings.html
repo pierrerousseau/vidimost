@@ -5,6 +5,10 @@
 {% macro table_field(field, label, value) %}
 <input id="{{ field }}" name="{{ field }}" value="{{ value }}" aria-label="{{ label }}"{{ error_attributes(field, errors[field]) }}>
 {%- endmacro %}
+{% macro move_buttons(label) %}
+<button type="button" data-offset="-1" aria-label="{{ label }} : monter" title="Monter">↑</button>
+              <button type="button" data-offset="1" aria-label="{{ label }} : descendre" title="Descendre">↓</button>
+{%- endmacro %}
 {% block content %}
       <h1>Modifier les mesures</h1>
       {% if is_saved %}
@@ -26,20 +30,24 @@
             <th scope="col">Unité</th>
             <th scope="col">Décimales</th>
             <th scope="col">Suivie</th>
+            <th scope="col">Ordre</th>
           </tr>
         </thead>
         {% for group in groups %}
-        <tbody>
+        <tbody data-movable="{{ group.name }}">
           <tr>
             <th scope="rowgroup" colspan="6">
               {{ table_field("group_name-%d" % group.id, "%s : nom du groupe" % group.name, group_names[group.id]) }}
               {{ error_message("group_name-%d" % group.id, errors["group_name-%d" % group.id]) }}
             </th>
+            <td>
+              {{ move_buttons(group.name) }}
+            </td>
           </tr>
           {% for measure in measures if measure.group_id == group.id %}
           {% set id, label, values = measure.id, measure_labels[measure.id], settings[measure.id] %}
           {% set group_field = "group_id-%d" % id %}
-          <tr>
+          <tr data-movable="{{ label }}">
             <th scope="row">
               {{ table_field("name-%d" % id, "%s : nom" % label, values.name) }}
               {# Les autres colonnes sont trop étroites pour leurs messages. #}
@@ -67,18 +75,23 @@
             <td></td>
             {% endif %}
             <td><input type="checkbox" name="is_tracked-{{ id }}" aria-label="{{ label }} : suivie"{% if values.is_tracked %} checked{% endif %}></td>
+            <td>
+              {{ move_buttons(label) }}
+            </td>
           </tr>
           {% else %}
           <tr>
-            <td colspan="6">Aucune mesure dans ce groupe.</td>
+            <td colspan="7">Aucune mesure dans ce groupe.</td>
           </tr>
           {% endfor %}
         </tbody>
         {% endfor %}
       </table>
+      <p id="move-announcement" class="visually-hidden" aria-live="polite"></p>
       <button>Enregistrer</button>
       </form>
       <script src="{{ url_for('static', filename='unsaved_changes.js') }}"></script>
+      <script src="{{ url_for('static', filename='measure_order.js') }}"></script>
       {% else %}
       <p class="info">Aucun groupe n'existe. <a href="{{ url_for('show_measures') }}">Créez-en un</a> pour pouvoir y ajouter des mesures.</p>
       {% endif %}

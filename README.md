@@ -2,7 +2,7 @@
 
 Vidimost conserve des données relevées chaque jour (sommeil, météo, sport…), calcule leurs résumés par semaine, par mois et par année, et montre leur évolution. Il s'utilise dans le navigateur. Le programme et les données restent sur votre machine.
 
-Le projet débute : pour l'instant, Vidimost permet de créer et de modifier ses groupes et ses mesures, d'importer l'historique d'un tableur, de saisir et de corriger ses journées, de consulter leurs résumés et de voir l'évolution d'une mesure, mais pas encore de commenter une période. La suite est décrite dans les [specs](docs/specs/README.md).
+Le projet débute : pour l'instant, Vidimost permet de créer, de modifier et d'ordonner ses groupes et ses mesures, d'importer l'historique d'un tableur, de saisir et de corriger ses journées, de consulter leurs résumés et de voir l'évolution d'une mesure, mais pas encore de commenter une période. La suite est décrite dans les [specs](docs/specs/README.md).
 
 ## Installer
 
@@ -29,6 +29,8 @@ La page n'est accessible que depuis cette machine.
 La page « Modifier les mesures », accessible depuis « Mesures », présente tous les groupes et toutes les mesures dans un seul tableau. Changez les noms, les groupes, les unités ou les décimales, puis enregistrez le tout. Vos valeurs, vos résumés et vos couleurs ne changent pas.
 
 Le nombre de décimales ne règle que l'affichage des résultats : les valeurs restent enregistrées en entier. Le type d'une mesure ne peut pas changer. Une mesure qui change de groupe se place à la fin du nouveau.
+
+Dans la colonne « Ordre », les flèches `↑` et `↓` déplacent une mesure dans son groupe, ou un groupe avec toutes ses mesures. Le nouvel ordre s'enregistre avec le reste du tableau, et toutes les autres pages le suivent.
 
 Décochez « Suivie » pour retirer une mesure de la page « Journée ». Elle garde ses valeurs et reste dans les autres pages. Cochez la case de nouveau pour reprendre la saisie.
 

@@ -2,7 +2,7 @@
 
 import re
 from collections import Counter
-from collections.abc import Collection, Mapping, Sequence
+from collections.abc import Collection, Iterable, Mapping, Sequence
 from datetime import date
 from itertools import pairwise
 from typing import TypedDict
@@ -199,12 +199,24 @@ def parse_measure(values: MeasureInput) -> NewMeasure:
     }
 
 
+def list_received_ids(
+    fields: Mapping[str, str], name: str, ids: Iterable[int]
+) -> list[int]:
+    """Rend les identifiants connus dont le champ `name` est reçu, dans l'ordre reçu.
+
+    Un navigateur envoie les champs dans l'ordre où la page les affiche : c'est ainsi
+    que l'ordre choisi est transmis.
+    """
+    ids_by_field = {f"{name}-{id}": id for id in ids}
+    return [ids_by_field[field] for field in fields if field in ids_by_field]
+
+
 def read_group_names(
     fields: Mapping[str, str], groups: Sequence[MeasureGroup]
 ) -> dict[int, str]:
-    """Ne rend que les groupes présents dans le formulaire."""
-    names = {group["id"]: fields.get(f"group_name-{group['id']}") for group in groups}
-    return {id: name for id, name in names.items() if name is not None}
+    """Ne rend que les groupes présents dans le formulaire, dans l'ordre reçu."""
+    ids = list_received_ids(fields, "group_name", (group["id"] for group in groups))
+    return {id: fields[f"group_name-{id}"] for id in ids}
 
 
 def make_settings_input(measure: Measure, is_tracked: bool) -> SettingsInput:
@@ -235,15 +247,16 @@ def read_settings_input(fields: Mapping[str, str], measure: Measure) -> Settings
 def read_settings_inputs(
     fields: Mapping[str, str], measures: Sequence[Measure]
 ) -> dict[int, SettingsInput]:
-    """Ne rend que les mesures présentes dans le formulaire, reconnues à leur nom.
+    """Ne rend que les mesures présentes dans le formulaire, dans l'ordre reçu.
 
-    Une case décochée n'est pas envoyée. S'il manque un autre champ, la demande est
-    refusée, plutôt que d'effacer un réglage sans le dire.
+    Une mesure y est reconnue à son nom, car une case décochée n'est pas envoyée.
+    S'il manque un autre champ, la demande est refusée, plutôt que d'effacer un
+    réglage sans le dire.
     """
+    measures_by_id = {measure["id"]: measure for measure in measures}
     return {
-        measure["id"]: read_settings_input(fields, measure)
-        for measure in measures
-        if f"name-{measure['id']}" in fields
+        id: read_settings_input(fields, measures_by_id[id])
+        for id in list_received_ids(fields, "name", measures_by_id)
     }
 
 

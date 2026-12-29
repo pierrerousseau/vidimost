@@ -209,6 +209,18 @@ def submit_measure(database_path: Path) -> Response | tuple[str, HTTPStatus]:
     return page, HTTPStatus.UNPROCESSABLE_ENTITY
 
 
+def add_missing[Value](
+    received: Mapping[int, Value], saved: Mapping[int, Value]
+) -> dict[int, Value]:
+    """Garde l'ordre reçu, et place à la fin ce que la page n'a pas envoyé.
+
+    Un élément créé depuis l'ouverture de la page garde ainsi ses réglages.
+    """
+    return dict(received) | {
+        id: value for id, value in saved.items() if id not in received
+    }
+
+
 def render_measure_settings(
     connection: sqlite3.Connection,
     group_names: Mapping[int, str] | None = None,
@@ -217,20 +229,26 @@ def render_measure_settings(
 ) -> str:
     groups, measures = list_groups(connection), list_measures(connection)
     tracked_ids = {measure["id"] for measure in list_tracked_measures(connection)}
-    saved_names = {group["id"]: group["name"] for group in groups}
-    saved_inputs = {
-        measure["id"]: make_settings_input(measure, measure["id"] in tracked_ids)
-        for measure in measures
-    }
+    groups_by_id = {group["id"]: group for group in groups}
+    measures_by_id = {measure["id"]: measure for measure in measures}
+    shown_names = add_missing(
+        group_names or {}, {id: group["name"] for id, group in groups_by_id.items()}
+    )
+    shown_inputs = add_missing(
+        inputs or {},
+        {
+            id: make_settings_input(measure, id in tracked_ids)
+            for id, measure in measures_by_id.items()
+        },
+    )
     return render_template(
         "measure_settings.html",
-        groups=groups,
-        measures=measures,
+        groups=[groups_by_id[id] for id in shown_names],
+        measures=[measures_by_id[id] for id in shown_inputs],
         measure_labels=label_measures(groups, measures),
         value_type_labels=VALUE_TYPE_LABELS,
-        # Un élément créé depuis l'ouverture de la page garde ses réglages.
-        group_names=saved_names | dict(group_names or {}),
-        settings=saved_inputs | dict(inputs or {}),
+        group_names=shown_names,
+        settings=shown_inputs,
         errors=errors or {},
         # Ajouté à l'adresse par `submit_measure_settings`.
         is_saved="saved" in request.args,

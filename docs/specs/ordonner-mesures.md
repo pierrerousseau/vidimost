@@ -1,8 +1,8 @@
 # Spec : Ordonner ses mesures et ses groupes
 
-- **Statut :** Validée
+- **Statut :** Implémentée
 - **Issue :** à créer
-- **Mis à jour le :** 2026-12-28
+- **Mis à jour le :** 2026-12-29
 - **Références :** `EX-01` ([PRD](../prd/produit.md)), [ADR-0005](../adr/0005-ecrire-l-interface-en-html-avec-peu-de-javascript.md), [dictionnaire de données](../datamodel/dd.md) (`ordre-groupe`, `ordre-mesure`)
 - **Dépend de :** [Modifier ses mesures et ses groupes](modifier-mesures.md)
 
@@ -40,17 +40,17 @@ Toutes les pages suivent déjà l'ordre enregistré, mais cet ordre est celui de
 
 ## Critères d'acceptation
 
-- [ ] **CA-1 :** Quand j'appuie sur « Monter » ou « Descendre », alors la mesure change de place avec sa voisine du même groupe, ou le groupe avec le groupe voisin et toutes leurs mesures, sans que rien ne soit encore enregistré.
-- [ ] **CA-2 :** Quand j'enregistre un nouvel ordre, alors une confirmation s'affiche, et cet ordre est encore là après un redémarrage.
-- [ ] **CA-3 :** Quand un nouvel ordre est enregistré, alors « Journée », « Résumés », « Évolution », « Mesures » et les pages de choix le suivent, et les valeurs et les autres réglages sont inchangés.
-- [ ] **CA-4 :** Quand un groupe ou une mesure est en premier ou en dernier, alors le bouton qui l'en ferait sortir est inactif, y compris juste après un déplacement.
-- [ ] **CA-5 :** Quand je tape une valeur, que je déplace sa ligne, puis que j'enregistre, alors la valeur et l'ordre sont enregistrés ensemble.
-- [ ] **CA-6 :** Quand une valeur est refusée, alors rien n'est enregistré, et la page garde l'ordre choisi et toute la saisie.
-- [ ] **CA-7 :** Quand une mesure déplacée change aussi de groupe, alors elle est la dernière du nouveau.
-- [ ] **CA-8 :** Quand un groupe ou une mesure est créé pendant que la page est ouverte, alors l'enregistrement réussit, et le nouvel élément est à la fin.
-- [ ] **CA-9 :** Quand je quitte la page avec un ordre non enregistré, alors une confirmation est demandée ; elle ne l'est pas si l'ordre est revenu à celui de départ.
-- [ ] **CA-10 :** Quand j'utilise seulement le clavier, alors je peux déplacer une ligne de plusieurs places sans avoir à la retrouver, y compris quand elle atteint le début ou la fin.
-- [ ] **CA-11 :** Quand j'utilise un lecteur d'écran, alors chaque bouton annonce son groupe ou sa mesure, et chaque déplacement annonce la nouvelle place, comme « place 2 sur 8 ».
+- [x] **CA-1 :** Quand j'appuie sur « Monter » ou « Descendre », alors la mesure change de place avec sa voisine du même groupe, ou le groupe avec le groupe voisin et toutes leurs mesures, sans que rien ne soit encore enregistré.
+- [x] **CA-2 :** Quand j'enregistre un nouvel ordre, alors une confirmation s'affiche, et cet ordre est encore là après un redémarrage.
+- [x] **CA-3 :** Quand un nouvel ordre est enregistré, alors « Journée », « Résumés », « Évolution », « Mesures » et les pages de choix le suivent, et les valeurs et les autres réglages sont inchangés.
+- [x] **CA-4 :** Quand un groupe ou une mesure est en premier ou en dernier, alors le bouton qui l'en ferait sortir est inactif, y compris juste après un déplacement.
+- [x] **CA-5 :** Quand je tape une valeur, que je déplace sa ligne, puis que j'enregistre, alors la valeur et l'ordre sont enregistrés ensemble.
+- [x] **CA-6 :** Quand une valeur est refusée, alors rien n'est enregistré, et la page garde l'ordre choisi et toute la saisie.
+- [x] **CA-7 :** Quand une mesure déplacée change aussi de groupe, alors elle est la dernière du nouveau.
+- [x] **CA-8 :** Quand un groupe ou une mesure est créé pendant que la page est ouverte, alors l'enregistrement réussit, et le nouvel élément est à la fin.
+- [x] **CA-9 :** Quand je quitte la page avec un ordre non enregistré, alors une confirmation est demandée ; elle ne l'est pas si l'ordre est revenu à celui de départ.
+- [x] **CA-10 :** Quand j'utilise seulement le clavier, alors je peux déplacer une ligne de plusieurs places sans avoir à la retrouver, y compris quand elle atteint le début ou la fin.
+- [x] **CA-11 :** Quand j'utilise un lecteur d'écran, alors chaque bouton annonce son groupe ou sa mesure, et chaque déplacement annonce la nouvelle place, comme « place 2 sur 8 ».
 
 ## Repères techniques
 

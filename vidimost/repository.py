@@ -3,7 +3,7 @@
 import json
 import sqlite3
 from collections import defaultdict
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Collection, Iterable, Mapping, Sequence
 from datetime import date
 from decimal import Decimal
 from typing import Literal, TypedDict, cast
@@ -130,10 +130,6 @@ class ImportRejection(TypedDict):
     column: str
     content: str
     reason: str
-
-
-class IdRow(TypedDict):
-    id: int
 
 
 class WeightRow(TypedDict):
@@ -693,15 +689,34 @@ def update_daily_entry(
         )
 
 
-def list_displayed_ids(connection: sqlite3.Connection) -> list[int]:
-    """Rend les mesures dans l'ordre des pages, groupe après groupe."""
-    query = """
-        SELECT measure.id
-        FROM measure JOIN measure_group ON measure_group.id = group_id
-        ORDER BY measure_group.position, group_id, measure.position, measure.id
+def place_missing_last(received: Collection[int], saved: Iterable[int]) -> list[int]:
+    """Un élément absent de la demande a pu être créé depuis l'ouverture de la page."""
+    return [*received, *(id for id in saved if id not in received)]
+
+
+def rank_measures(
+    settings: Mapping[int, MeasureSettings], group_ids: Mapping[int, int]
+) -> dict[int, int]:
+    """Rend la nouvelle place de chaque mesure dans son groupe, à partir de 1.
+
+    `group_ids` donne le groupe actuel de toutes les mesures, dans l'ordre enregistré.
+    Une mesure qui change de groupe passe après toutes celles qui y sont déjà.
     """
-    rows = cast(list[IdRow], read_rows(connection, query))
-    return [row["id"] for row in rows]
+    new_group_ids = dict(group_ids) | {
+        id: values["group_id"] for id, values in settings.items()
+    }
+    # Le tri garde l'ordre des mesures qui restent, puis de celles qui arrivent.
+    ordered_ids = sorted(
+        place_missing_last(settings, group_ids),
+        key=lambda id: new_group_ids[id] != group_ids[id],
+    )
+    return {
+        id: position
+        for group_id in set(new_group_ids.values())
+        for position, id in enumerate(
+            (id for id in ordered_ids if new_group_ids[id] == group_id), start=1
+        )
+    }
 
 
 def update_measure_settings(
@@ -711,13 +726,15 @@ def update_measure_settings(
 ) -> None:
     """Remplace les réglages donnés, sans toucher à ceux des autres.
 
-    Une mesure qui change de groupe s'y place en dernier.
+    L'ordre des groupes et des mesures donnés devient celui des pages.
     """
-    measures = [
-        {**settings[id], "id": id}
-        for id in list_displayed_ids(connection)
-        if id in settings
-    ]
+    group_order = place_missing_last(
+        group_names, [group["id"] for group in list_groups(connection)]
+    )
+    measure_positions = rank_measures(
+        settings,
+        {measure["id"]: measure["group_id"] for measure in list_measures(connection)},
+    )
     with connection:
         # La base refuse deux noms égaux à chaque instant, même pendant un échange.
         # Un vrai nom ne commence jamais par une espace : celui-ci est toujours libre.
@@ -737,17 +754,18 @@ def update_measure_settings(
             """
             UPDATE measure
             SET group_id = :group_id, name = :name, unit = :unit,
-                decimals = :decimals, is_tracked = :is_tracked,
-                position = CASE group_id
-                    WHEN :group_id THEN position
-                    ELSE (
-                        SELECT coalesce(max(position), 0) + 1
-                        FROM measure WHERE group_id = :group_id
-                    )
-                END
+                decimals = :decimals, is_tracked = :is_tracked
             WHERE id = :id
             """,
-            measures,
+            [{**values, "id": id} for id, values in settings.items()],
+        )
+        _ = connection.executemany(
+            "UPDATE measure_group SET position = ? WHERE id = ?",
+            list(enumerate(group_order, start=1)),
+        )
+        _ = connection.executemany(
+            "UPDATE measure SET position = ? WHERE id = ?",
+            [(position, id) for id, position in measure_positions.items()],
         )
 
 

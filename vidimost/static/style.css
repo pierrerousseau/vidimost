@@ -47,6 +47,15 @@ a {
 a:hover {
   background: var(--line);
 }
+/* Lu seulement par un lecteur d'écran. */
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
 [aria-current] {
   font-weight: 600;
   text-decoration: none;
@@ -161,6 +170,18 @@ td select {
     width: 4.5rem;
   }
 }
+/* Deux boutons côte à côte, assez étroits pour que le tableau tienne dans la page. */
+#settings-form td:has([data-offset]) {
+  white-space: nowrap;
+}
+#settings-form [data-offset] {
+  padding-inline: 0.6rem;
+}
+/* La page défile déjà pour garder un bouton sous la souris : le navigateur ne doit pas
+   compenser le déplacement une seconde fois. */
+#settings-form table {
+  overflow-anchor: none;
+}
 /* Un message prend la largeur de sa colonne, au lieu de l'élargir. */
 :is(#color-form td, #settings-form [scope="row"]) [role="alert"] {
   contain: inline-size;
@@ -265,6 +286,13 @@ button:hover,
   background: var(--line);
   color: var(--ink);
 }
+/* Pas d'opacité : elle pâlirait aussi le contour du bouton qui a le focus. */
+button[aria-disabled="true"] {
+  border-color: var(--line);
+  background: none;
+  color: var(--field-border);
+  cursor: default;
+}
 
 table {
   margin: 1rem 0;
@@ -277,7 +305,8 @@ td {
   text-align: left;
 }
 thead,
-[scope="rowgroup"] {
+[scope="rowgroup"],
+[scope="rowgroup"] + td {
   background: var(--heading);
 }
 th {

@@ -424,12 +424,15 @@ def test_update_measure_settings_changes_only_the_settings(
         "SELECT * FROM daily_value ORDER BY measure_id",
         "SELECT * FROM measure_summary ORDER BY measure_id",
         """
-        SELECT id, position, value_type, weight_id, low_threshold, high_threshold,
-            low_color, high_color
+        SELECT id, value_type, weight_id, low_threshold, high_threshold, low_color,
+            high_color
         FROM measure ORDER BY id
         """,
-        "SELECT * FROM measure WHERE id <> 10 ORDER BY id",
-        "SELECT * FROM measure_group WHERE id <> 1 ORDER BY id",
+        """
+        SELECT id, group_id, name, unit, decimals, is_tracked
+        FROM measure WHERE id <> 10 ORDER BY id
+        """,
+        "SELECT id, name FROM measure_group WHERE id <> 1 ORDER BY id",
     ]
     before = [read_table(settings_connection, query) for query in kept_queries]
     settings: MeasureSettings = {
@@ -451,13 +454,13 @@ def test_update_measure_settings_exchanges_names(
 ) -> None:
     update_measure_settings(
         settings_connection,
-        {1: "jeux", 2: "sport"},
+        {2: "sport", 1: "jeux"},
         # « pas » et « score » s'échangent ; « parties » prend un nom qui se libère.
         {
+            13: make_settings(2, "score"),
+            12: make_settings(2, "points"),
             10: make_settings(1, "score"),
             11: make_settings(1, "pas"),
-            12: make_settings(2, "points"),
-            13: make_settings(2, "score"),
         },
     )
     assert list_names(settings_connection) == {
@@ -473,7 +476,8 @@ def test_update_measure_settings_places_moved_measures_last(
     update_measure_settings(
         settings_connection,
         {},
-        # Dans le désordre : seul compte l'ordre des pages, où « jeux » vient avant.
+        # « ciel », absente de la demande, reste devant celles qui arrivent. Entre
+        # elles, celles-ci gardent l'ordre reçu, et non l'ordre enregistré.
         {
             10: make_settings(3, "pas"),
             13: make_settings(3, "parties"),
@@ -484,7 +488,63 @@ def test_update_measure_settings_places_moved_measures_last(
     assert list_names(settings_connection) == {
         "jeux": [],
         "sport": ["score"],
-        "météo": ["ciel", "parties", "score", "pas"],
+        "météo": ["ciel", "pas", "parties", "score"],
+    }
+
+
+def test_update_measure_settings_saves_the_received_order(
+    settings_connection: sqlite3.Connection,
+) -> None:
+    _ = settings_connection.executescript(
+        """
+        INSERT INTO measure (id, group_id, name, position, value_type, decimals)
+        VALUES (15, 1, 'durée', 3, 'number', 0), (16, 1, 'repos', 7, 'number', 0);
+        """
+    )
+    # « score » et « durée » ont la même place, et il manque des places ailleurs.
+    assert list_names(settings_connection)["sport"] == [
+        *("pas", "score", "durée", "repos")
+    ]
+    update_measure_settings(
+        settings_connection,
+        # « jeux », absent de la demande, passe du début à la fin.
+        {3: "météo", 1: "sport"},
+        # « pas », absente de la demande, passe aussi du début à la fin.
+        {
+            16: make_settings(1, "repos"),
+            15: make_settings(1, "durée"),
+            11: make_settings(1, "score"),
+        },
+    )
+    assert list(list_names(settings_connection).items()) == [
+        ("météo", ["ciel"]),
+        ("sport", ["repos", "durée", "score", "pas"]),
+        ("jeux", ["parties", "score"]),
+    ]
+    query = "SELECT position FROM measure WHERE group_id = 1 ORDER BY position"
+    assert read_table(settings_connection, query) == [(1,), (2,), (3,), (4,)]
+    query = "SELECT position FROM measure_group ORDER BY position"
+    assert read_table(settings_connection, query) == [(1,), (2,), (3,)]
+
+
+def test_update_measure_settings_places_a_reordered_measure_last_in_its_new_group(
+    settings_connection: sqlite3.Connection,
+) -> None:
+    """Sa place dans l'ancien groupe ne compte pas, même si elle y était première."""
+    update_measure_settings(
+        settings_connection,
+        {},
+        {
+            11: make_settings(2, "points"),
+            10: make_settings(1, "pas"),
+            12: make_settings(2, "score"),
+            13: make_settings(2, "parties"),
+        },
+    )
+    assert list_names(settings_connection) == {
+        "jeux": ["score", "parties", "points"],
+        "sport": ["pas"],
+        "météo": ["ciel"],
     }
 
 
@@ -505,16 +565,21 @@ def test_update_measure_settings_saves_all_or_nothing(
     settings_connection: sqlite3.Connection,
 ) -> None:
     query = "SELECT * FROM measure ORDER BY id"
-    before = read_table(settings_connection, query), list_names(settings_connection)
+
+    def read_all() -> tuple[object, ...]:
+        # Une liste de couples, pour comparer aussi l'ordre des groupes.
+        names = list(list_names(settings_connection).items())
+        return read_table(settings_connection, query), names
+
+    before = read_all()
     # « ciel » est un texte : la base refuse de lui donner des décimales.
     with pytest.raises(sqlite3.IntegrityError):
         update_measure_settings(
             settings_connection,
             {1: "activité"},
-            {10: make_settings(1, "marche"), 14: make_settings(3, "ciel", 2)},
+            {11: make_settings(1, "marche"), 14: make_settings(3, "ciel", 2)},
         )
-    after = read_table(settings_connection, query), list_names(settings_connection)
-    assert after == before
+    assert read_all() == before
 
 
 WHITE: ColorChoice = {"low_color": None, "middle_color": None, "high_color": None}

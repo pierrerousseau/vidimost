@@ -2028,11 +2028,27 @@ def test_settings_show_every_group_and_measure(summary_client: FlaskClient) -> N
     assert html.count("Aucune mesure dans ce groupe.") == 1
     labels: list[str] = re.findall(r'aria-label="(.*?)"', html.partition("<form")[2])
     assert labels[0] == "sport : nom du groupe"
-    assert labels[6:11] == [
-        f"sport – pluie : {setting}"
-        for setting in ("nom", "groupe", "unité", "décimales", "suivie")
-    ]
+    settings = ("nom", "groupe", "unité", "décimales", "suivie", "monter", "descendre")
+    assert labels[1:3] == ["sport : monter", "sport : descendre"]
+    assert labels[10:17] == [f"sport – pluie : {setting}" for setting in settings]
     assert len(set(labels)) == len(labels)
+
+
+def test_every_group_and_measure_can_be_moved(summary_client: FlaskClient) -> None:
+    html = summary_client.get("/measure-settings").text
+    # Le nom que le script annonce, sur un groupe entier ou sur une seule ligne.
+    assert re.findall(r'<(tbody|tr) data-movable="(.*?)">', html) == [
+        *[("tbody", "sport"), ("tr", "sport – &lt;b&gt;pas&lt;/b&gt;")],
+        *[("tr", "sport – pluie"), ("tbody", "météo"), ("tr", "météo – température")],
+        *[("tr", "météo – ciel"), ("tr", "météo – pluie"), ("tbody", "jeux")],
+    ]
+    # Sans « type », un bouton enverrait le formulaire.
+    buttons = re.findall(r'<button type="button" data-offset="(-?1)" .*?>(.)<', html)
+    assert buttons == [("-1", "↑"), ("1", "↓")] * 8
+    assert html.count('id="move-announcement"') == 1
+    # Le script cherche le tableau à son chargement.
+    assert html.index("</form>") < html.index("/static/measure_order.js")
+    assert summary_client.get("/static/measure_order.js").status_code == 200
 
 
 def test_submit_settings_saves_the_whole_table(
@@ -2120,6 +2136,126 @@ def test_submit_settings_explains_refusal_and_keeps_input(
     rain = {"name-9": "pluie", "group_id-9": "1", "unit-9": "", "decimals-9": "1"}
     assert shown == fields | rain
     assert read_measure_table(database_path) == before
+
+
+def list_shown_rows(html: str) -> list[str]:
+    """Rend les groupes et les mesures du tableau, dans l'ordre affiché."""
+    names = [name for name, _ in read_settings_fields(html)]
+    return [name for name in names if name.startswith(("group_name-", "name-"))]
+
+
+def move_rows(fields: dict[str, str], *names: str) -> dict[str, str]:
+    """Place d'abord les champs de ces lignes, dans l'ordre donné, puis les autres."""
+    return {name: fields[name] for name in names} | fields
+
+
+def test_refused_settings_keep_the_chosen_order(
+    summary_client: FlaskClient, database_path: Path
+) -> None:
+    before = read_measure_table(database_path)
+    order = ["group_name-1", "name-9", "name-1", "name-2"]
+    order += ["group_name-2", "name-10", "name-3"]
+    fields = move_rows(read_settings_page(summary_client), *order)
+    # Comme si ce groupe avait été créé depuis l'ouverture de la page.
+    del fields["group_name-3"]
+    fields |= {"name-9": "averse", "unit-1": "beaucoup trop"}
+    response = submit(summary_client, "/measure-settings", **fields)
+    assert response.status_code == 422
+    assert list_shown_rows(response.text) == [*order, "group_name-3"]
+    shown = dict(read_settings_fields(response.text))
+    assert shown == fields | {"group_name-3": "jeux"}
+    # Rien n'est enregistré : la page rouverte montre l'ordre de départ.
+    assert read_measure_table(database_path) == before
+    assert list_shown_rows(summary_client.get("/measure-settings").text) == [
+        *("group_name-2", "name-3", "name-10"),
+        *("group_name-1", "name-1", "name-2", "name-9", "group_name-3"),
+    ]
+
+
+def read_values(database_path: Path) -> list[tuple[object, ...]]:
+    query = "SELECT * FROM daily_value ORDER BY measure_id, day"
+    with closing(connect(database_path)) as connection:
+        rows = cast(list[sqlite3.Row], connection.execute(query).fetchall())
+        return [tuple(row) for row in rows]
+
+
+def test_submit_settings_saves_the_order_for_every_page(
+    results_client: FlaskClient, database_path: Path
+) -> None:
+    values, choices = read_values(database_path), read_choices(database_path)
+    order = ["group_name-3", "group_name-1", "name-9", "name-2", "name-1"]
+    order += ["group_name-2", "name-10", "name-3"]
+    fields = move_rows(read_settings_page(results_client), *order)
+    # Une valeur tapée est enregistrée avec l'ordre.
+    fields |= {"name-3": "marche"}
+    response = submit(results_client, "/measure-settings", **fields)
+    assert response.status_code == 303
+
+    def read_page(url: str) -> str:
+        return results_client.get(url).text
+
+    settings_page = read_page("/measure-settings")
+    assert list_shown_rows(settings_page) == order
+    assert dict(read_settings_fields(settings_page)) == fields
+    assert (read_values(database_path), read_choices(database_path)) == (
+        *(values, choices),
+    )
+    assert read_cells(read_page("/measures")) == [
+        *("jeux", "météo", "pluie", "nombre", "", "1", "ciel", "texte", "", ""),
+        *("température", "nombre", "°C", "0"),
+        *("sport", "pluie", "nombre", "", "0", "marche", "nombre", "", "1"),
+    ]
+    # « pluie », du groupe « météo », n'est plus suivie.
+    day = read_page("/days/2025-01-05")
+    assert re.findall(r"<legend>(.*?)</legend>", day) == ["météo", "sport"]
+    assert [label for label, _ in read_fields(day)] == [
+        *("ciel", "température (°C)", "pluie", "marche")
+    ]
+    for page in ("/summary-choices", "/color-choices"):
+        assert re.findall(r'<th scope="row.*?>(.*?)</th>', read_page(page)) == [
+            *("météo", "pluie", "température", "sport", "pluie", "marche")
+        ]
+    head = read_page("/summaries/day").partition("<tbody>")[0]
+    assert re.findall(r'<th scope="col">(.*?)</th>', head) == [
+        *("pluie", "température (°C)", "pluie", "marche")
+    ]
+    head = read_page("/summaries/week").partition("<tbody>")[0]
+    assert re.findall(r"<span>(.*?)</span>", head) == [
+        *("météo", "sport", "pluie", "température (°C)", "marche")
+    ]
+    assert read_select(read_page("/evolution"), "measure") == [
+        *("*météo – pluie", "météo – température", "sport – pluie", "sport – marche")
+    ]
+
+
+def test_new_group_and_measure_come_after_the_saved_order(
+    summary_client: FlaskClient,
+) -> None:
+    order = ["group_name-3", "group_name-2", "name-10", "name-3"]
+    order += ["group_name-1", "name-2", "name-9", "name-1"]
+    fields = move_rows(read_settings_page(summary_client), *order)
+    # Tous deux sont créés pendant que la page est ouverte.
+    new = {"group_id": "2", "name": "vélo", "value_type": "number", "decimals": "1"}
+    assert submit(summary_client, "/measures", **new).status_code == 303
+    assert submit(summary_client, "/measure-groups", name="maison").status_code == 303
+    assert submit(summary_client, "/measure-settings", **fields).status_code == 303
+    assert list_shown_rows(summary_client.get("/measure-settings").text) == [
+        *(*order[:4], "name-11", *order[4:], "group_name-4")
+    ]
+
+
+def test_measure_moved_up_then_to_another_group_is_its_last(
+    summary_client: FlaskClient,
+) -> None:
+    fields = move_rows(
+        read_settings_page(summary_client), "group_name-2", "name-10", "name-3"
+    )
+    fields |= {"group_id-10": "1", "name-10": "averse"}
+    assert submit(summary_client, "/measure-settings", **fields).status_code == 303
+    assert list_shown_rows(summary_client.get("/measure-settings").text) == [
+        *("group_name-2", "name-3"),
+        *("group_name-1", "name-1", "name-2", "name-9", "name-10", "group_name-3"),
+    ]
 
 
 def test_submit_settings_leaves_a_new_measure_alone(
