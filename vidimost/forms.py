@@ -390,6 +390,12 @@ def parse_number(text: str) -> float:
     return float(text.replace(",", ".")) + 0.0
 
 
+def parse_comment(text: str) -> str | None:
+    """Rend `None` s'il ne reste rien à enregistrer."""
+    # Les navigateurs envoient les fins de ligne sous la forme « \r\n ».
+    return text.replace("\r\n", "\n").strip() or None
+
+
 def parse_day_input(
     day_input: DayInput, measures: Sequence[Measure]
 ) -> DailyEntryUpdate:
@@ -398,14 +404,12 @@ def parse_day_input(
         measure["id"] for measure in measures if measure["value_type"] == "number"
     }
     texts = {id: text.strip() for id, text in day_input["values"].items()}
-    # Les navigateurs envoient les fins de ligne sous la forme « \r\n ».
-    comment = day_input["comment"].replace("\r\n", "\n").strip()
     return {
         "values": {
             id: (parse_number(text) if id in number_ids else text) if text else None
             for id, text in texts.items()
         },
-        "comment": comment or None,
+        "comment": parse_comment(day_input["comment"]),
     }
 
 

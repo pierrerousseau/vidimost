@@ -4,6 +4,7 @@
 const watchedForm = document.querySelector('form[method="post"]');
 // Retient, d'une page à l'autre, le formulaire dont le dernier envoi a réussi. Dans
 // Firefox, une page rendue par « Page précédente » lit un sessionStorage périmé.
+// `saved_comment.js` se sert de la même clé.
 const SAVED_FORM_KEY = "savedForm";
 const initialInput = readInitialInput();
 let isSubmitting = false;

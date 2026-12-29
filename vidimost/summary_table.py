@@ -40,10 +40,13 @@ class GroupHeading(TypedDict):
 
 
 class PeriodRow(TypedDict):
+    start_day: date
     name: str
     # Seulement pour une semaine, dont le numéro ne suffit pas à trouver les dates.
     days: str | None
     is_incomplete: bool
+    # Texte vide quand la période n'en a pas.
+    comment: str
     cells: list[Cell]
 
 
@@ -154,13 +157,16 @@ def make_rows(
     headings: Sequence[GroupHeading],
     results: Mapping[tuple[date, int], PeriodResults],
     shading: SummaryShading,
+    comments: Mapping[tuple[PeriodType, date], str],
     today: date,
 ) -> list[PeriodRow]:
     return [
         {
+            "start_day": start_day,
             "name": format_period(period_type, start_day),
             "days": format_week_days(start_day) if period_type == "week" else None,
             "is_incomplete": is_period_incomplete(period_type, start_day, today),
+            "comment": comments.get((period_type, start_day), ""),
             "cells": make_cells(headings, start_day, results, shading),
         }
         for start_day in periods

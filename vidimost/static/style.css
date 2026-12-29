@@ -457,7 +457,7 @@ main:has(.summary-table) {
 .summary-table thead th {
   background: var(--heading);
 }
-.summary-table thead :is(tr:last-child th, .period) {
+.summary-table thead :is(tr:last-child th, .period, .comment) {
   border-bottom-color: var(--field-border);
 }
 .summary-table .period {
@@ -470,9 +470,22 @@ main:has(.summary-table) {
   border-right: 1px solid var(--field-border);
   text-align: left;
 }
-/* Sans cette marge, une date atteinte avec Maj+Tab se cacherait sous les titres. */
-.summary-table .period a {
+/* Sans cette marge, une ligne atteinte par son adresse, ou une date atteinte avec
+   Maj+Tab, se cacherait sous les titres. */
+.summary-table :is(tbody tr, .period a) {
   scroll-margin-top: 6rem;
+}
+/* Un long texte passe à la ligne, au lieu d'éloigner les résumés de leur période. */
+.summary-table .comment {
+  box-sizing: border-box;
+  min-width: 14rem;
+  max-width: 14rem;
+  overflow-wrap: anywhere;
+  text-align: left;
+  white-space: pre-wrap;
+}
+.summary-table [role="status"] {
+  margin: 0;
 }
 .summary-table .spanning {
   border-left: 1px solid;

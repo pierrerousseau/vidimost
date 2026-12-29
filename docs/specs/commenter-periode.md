@@ -1,6 +1,6 @@
 # Spec : Commenter une période
 
-- **Statut :** Validée
+- **Statut :** Implémentée
 - **Issue :** à créer
 - **Mis à jour le :** 2026-12-29
 - **Références :** `EX-09` ([PRD](../prd/produit.md)), [ADR-0005](../adr/0005-ecrire-l-interface-en-html-avec-peu-de-javascript.md), [dictionnaire de données](../datamodel/dd.md) (`commentaire-période`, `type-période`, `début-période`)
@@ -41,19 +41,19 @@ L'import a déjà repris les commentaires des semaines et des mois du tableur, m
 
 ## Critères d'acceptation
 
-- [ ] **CA-1 :** Quand j'ouvre la vue « Semaines », « Mois » ou « Années », alors chaque commentaire est affiché sur la ligne de sa période, y compris ceux de l'import, et les autres cases de la colonne sont vides.
-- [ ] **CA-2 :** Quand je clique sur une période, alors sa page s'ouvre, la nomme et montre son commentaire actuel.
-- [ ] **CA-3 :** Quand j'enregistre un commentaire, alors je reviens à la ligne de la période, une confirmation s'affiche, et le texte est encore là après un redémarrage.
-- [ ] **CA-4 :** Quand je modifie un commentaire, alors seul celui de cette période change. Une semaine, un mois et une année qui commencent le même jour ont chacun le leur.
-- [ ] **CA-5 :** Quand je vide le champ et que j'enregistre, alors la période n'a plus de commentaire.
-- [ ] **CA-6 :** Quand le commentaire contient plusieurs lignes ou des caractères comme `<` et `"`, alors il est affiché tel qu'il a été tapé.
-- [ ] **CA-7 :** Quand la période n'a aucune journée, ou que l'adresse est incorrecte, alors la page le dit sans erreur technique, et rien n'est enregistré.
-- [ ] **CA-8 :** Quand la dernière journée d'une période commentée disparaît puis revient, alors le commentaire réapparaît.
-- [ ] **CA-9 :** Quand j'importe un tableur dont le commentaire est différent, alors celui de Vidimost est gardé.
-- [ ] **CA-10 :** Quand je quitte la page avec un texte non enregistré, alors une confirmation est demandée ; sans changement, elle ne l'est pas.
-- [ ] **CA-11 :** Quand j'utilise seulement le clavier, alors je peux ouvrir une période, écrire, enregistrer avec `Ctrl+Entrée` et retrouver sa ligne.
-- [ ] **CA-12 :** Quand un commentaire est long, alors sa colonne garde une largeur limitée, et les titres et la colonne des périodes restent visibles pendant le défilement.
-- [ ] **CA-13 :** Quand la demande vient d'un autre site, alors rien n'est enregistré.
+- [x] **CA-1 :** Quand j'ouvre la vue « Semaines », « Mois » ou « Années », alors chaque commentaire est affiché sur la ligne de sa période, y compris ceux de l'import, et les autres cases de la colonne sont vides.
+- [x] **CA-2 :** Quand je clique sur une période, alors sa page s'ouvre, la nomme et montre son commentaire actuel.
+- [x] **CA-3 :** Quand j'enregistre un commentaire, alors je reviens à la ligne de la période, une confirmation s'affiche, et le texte est encore là après un redémarrage.
+- [x] **CA-4 :** Quand je modifie un commentaire, alors seul celui de cette période change. Une semaine, un mois et une année qui commencent le même jour ont chacun le leur.
+- [x] **CA-5 :** Quand je vide le champ et que j'enregistre, alors la période n'a plus de commentaire.
+- [x] **CA-6 :** Quand le commentaire contient plusieurs lignes ou des caractères comme `<` et `"`, alors il est affiché tel qu'il a été tapé.
+- [x] **CA-7 :** Quand la période n'a aucune journée, ou que l'adresse est incorrecte, alors la page le dit sans erreur technique, et rien n'est enregistré.
+- [x] **CA-8 :** Quand la dernière journée d'une période commentée disparaît puis revient, alors le commentaire réapparaît.
+- [x] **CA-9 :** Quand j'importe un tableur dont le commentaire est différent, alors celui de Vidimost est gardé.
+- [x] **CA-10 :** Quand je quitte la page avec un texte non enregistré, alors une confirmation est demandée ; sans changement, elle ne l'est pas.
+- [x] **CA-11 :** Quand j'utilise seulement le clavier, alors je peux ouvrir une période, écrire, enregistrer avec `Ctrl+Entrée` et retrouver sa ligne.
+- [x] **CA-12 :** Quand un commentaire est long, alors sa colonne garde une largeur limitée, et les titres et la colonne des périodes restent visibles pendant le défilement.
+- [x] **CA-13 :** Quand la demande vient d'un autre site, alors rien n'est enregistré.
 
 ## Repères techniques
 

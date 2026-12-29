@@ -2,7 +2,7 @@
 
 Vidimost conserve des données relevées chaque jour (sommeil, météo, sport…), calcule leurs résumés par semaine, par mois et par année, et montre leur évolution. Il s'utilise dans le navigateur. Le programme et les données restent sur votre machine.
 
-Le projet débute : pour l'instant, Vidimost permet de créer, de modifier, d'ordonner et de supprimer ses groupes et ses mesures, d'importer l'historique d'un tableur, de saisir et de corriger ses journées, de consulter leurs résumés et de voir l'évolution d'une mesure, mais pas encore de commenter une période. La suite est décrite dans les [specs](docs/specs/README.md).
+Vidimost permet de créer, de modifier, d'ordonner et de supprimer ses groupes et ses mesures, d'importer l'historique d'un tableur, de saisir et de corriger ses journées, de consulter leurs résumés, de commenter une semaine, un mois ou une année, et de voir l'évolution d'une mesure. Les [specs](docs/specs/README.md) décrivent chaque fonction en détail.
 
 ## Installer
 
@@ -73,6 +73,14 @@ Passez la souris sur une case : sa ligne et sa colonne sont entourées, pour ret
 Les semaines vont du lundi au dimanche et suivent la norme ISO 8601 : la semaine `2025-S01` va du 30 décembre 2024 au 5 janvier 2025. Elles s'affichent une année à la fois, et des liens mènent aux autres années.
 
 Le lien « Jours » montre les valeurs de chaque journée, telles que vous les avez saisies, une année à la fois. Toutes les mesures de type nombre y figurent, même sans résumé choisi. Cliquez sur une date pour corriger sa journée.
+
+## Commenter une période
+
+Dans « Résumés », cliquez sur une semaine, un mois ou une année pour noter ce qui explique ses résultats. `Entrée` va à la ligne et `Ctrl+Entrée` enregistre : le tableau réapparaît à la ligne de cette période. Pour effacer un commentaire, videz le champ et enregistrez.
+
+Les commentaires, y compris ceux repris du tableur, sont dans la colonne « Commentaire », qui n'apparaît que si au moins un résumé est choisi.
+
+Seule une période qui a au moins une journée enregistrée peut être commentée. Si elle perd toutes ses journées, son commentaire est gardé sans être affiché, et réapparaît avec la première journée enregistrée de nouveau.
 
 ## Voir l'évolution d'une mesure
 

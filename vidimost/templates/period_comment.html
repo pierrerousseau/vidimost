@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% set menu_entry = "summaries" %}
+{% set title = "Commenter " ~ name if name else "Commenter une période" %}
+{% block title %}{{ title }}{% endblock %}
+{% block content %}
+      <h1>{{ title }}</h1>
+      {% if name is none %}
+      <p role="alert">Cette période n'existe pas, ou aucune de ses journées n'est enregistrée.</p>
+      <p><a href="{{ url_for('show_summaries', period_type='week') }}">Aller aux résumés</a></p>
+      {% else %}
+      {% if days %}
+      <p>Semaine {{ days }}</p>
+      {% endif %}
+      <form method="post" action="{{ url_for('submit_period_comment', type_text=period_type, start_text=start_day) }}" autocomplete="off">
+      <p>
+        <label for="comment">Commentaire</label>
+        <textarea id="comment" name="comment" rows="3">
+{{ comment }}</textarea>
+      </p>
+      <button>Enregistrer</button>
+      </form>
+      <script src="{{ url_for('static', filename='day.js') }}"></script>
+      <script src="{{ url_for('static', filename='unsaved_changes.js') }}"></script>
+      <p><a href="{{ table_url }}">Revenir aux résumés</a></p>
+      {% endif %}
+{% endblock %}

@@ -1,14 +1,16 @@
-// Curseur et clavier de la page « Journée ».
+// Curseur et clavier de la page « Journée » et de celle du commentaire d'une période.
 
-const form = document.getElementById("day-form");
+const form = document.querySelector('form[method="post"]');
 const fields = [...form.querySelectorAll("input, textarea")];
 
 function focusField(field) {
   field.focus();
   // Comme avec Tab : taper remplace l'ancienne valeur. Le commentaire, lui, se
-  // complète plus souvent qu'il ne se remplace.
+  // complète plus souvent qu'il ne se remplace : le curseur va à la fin.
   if (field.matches("input")) {
     field.select();
+  } else {
+    field.setSelectionRange(field.value.length, field.value.length);
   }
 }
 

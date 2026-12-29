@@ -19,6 +19,7 @@
         <thead>
           <tr>
             <th scope="col" rowspan="3" class="period">Période</th>
+            <th scope="col" rowspan="3" class="comment">Commentaire</th>
             {% for group in headings %}
             <th scope="col" colspan="{{ group.measures | sum(attribute='summary_types', start=[]) | length }}" class="spanning"><span>{{ group.name }}</span></th>
             {% endfor %}
@@ -42,8 +43,9 @@
         </thead>
         <tbody>
           {% for row in rows %}
-          <tr>
-            <th scope="row" class="period">{{ row.name }}{% if row.is_incomplete %} <small class="warning">(incomplète)</small>{% endif %}{% if row.days %} <small class="days">{{ row.days }}</small>{% endif %}</th>
+          <tr id="{{ row.start_day }}">
+            <th scope="row" class="period"><a href="{{ url_for('show_period_comment', type_text=period_type, start_text=row.start_day) }}">{{ row.name }}</a>{% if row.is_incomplete %} <small class="warning">(incomplète)</small>{% endif %}{% if row.days %} <small class="days">{{ row.days }}</small>{% endif %}</th>
+            <td class="comment">{% if row.start_day | string == saved_day %}<p role="status">{{ "Enregistré" if row.comment else "Effacé" }}.</p>{% endif %}{{ row.comment }}</td>
             {% for cell in row.cells %}
             <td{% if cell.shade %} class="{{ cell.shade }}"{% endif %}>{{ cell.text }}</td>
             {% endfor %}
@@ -52,5 +54,8 @@
         </tbody>
       </table>
       <script src="{{ url_for('static', filename='pointed_column.js') }}"></script>
+      {% if saved_day %}
+      <script src="{{ url_for('static', filename='saved_comment.js') }}"></script>
+      {% endif %}
       {% endif %}
 {% endblock %}

@@ -18,11 +18,13 @@ from vidimost.display import COLOR_THRESHOLDS
 from vidimost.repository import (
     ColorChoice,
     DailyEntry,
+    PeriodType,
     SummaryChoice,
     create_group,
     list_color_choices,
     list_days,
     list_groups,
+    list_period_comments,
     list_summary_choices,
     list_thresholds,
     read_daily_entry,
@@ -104,6 +106,7 @@ def test_measures_shows_groups_and_settings_in_order(
         "/import",
         *("/summaries/week", "/summaries/day", "/evolution"),
         *("/days/2026-03-14", "/days/2026-02-30"),
+        "/period-comments/week/2026-03-09",
     ],
 )
 def test_pages_reference_no_other_server(client: FlaskClient, page: str) -> None:
@@ -136,6 +139,8 @@ def read_menu(html: str) -> tuple[list[tuple[str, str]], list[str]]:
         ("/summaries/week", "Résumés"),
         ("/summaries/month", "Résumés"),
         ("/summaries/year", "Résumés"),
+        # Aucune journée : la page qui le dit a aussi le menu.
+        ("/period-comments/week/2026-03-09", "Résumés"),
         ("/evolution", "Évolution"),
         ("/measures", "Mesures"),
         ("/summary-choices", "Mesures"),
@@ -1201,10 +1206,43 @@ def results_client(summary_client: FlaskClient, database_path: Path) -> FlaskCli
     return summary_client
 
 
+COMMENT_CELL = r'<td class="comment">(.*?)</td>'
+PERIOD_LINK = r'<a href="(/period-comments/.*?)">(.*?)</a>'
+
+
+def read_textarea(html: str) -> str:
+    """Rend le texte du seul champ. Le navigateur ignore son premier saut de ligne."""
+    texts: list[str] = re.findall(r"<textarea.*?>\n(.*?)</textarea>", html, re.DOTALL)
+    assert len(texts) == 1
+    return unescape(texts[0])
+
+
+def read_saved_comments(database_path: Path) -> dict[tuple[PeriodType, date], str]:
+    with closing(connect(database_path)) as connection:
+        return list_period_comments(connection)
+
+
+def read_period_links(html: str) -> list[tuple[str, str, str]]:
+    """Rend l'ancre de chaque ligne, puis l'adresse et le nom de sa période."""
+    return re.findall(r'<tr id="(.*?)">\s*<th.*?>' + PERIOD_LINK, html)
+
+
+def read_period_comments(html: str) -> dict[str, str]:
+    """Rend le commentaire de chaque ligne, par nom de période."""
+    names = [row[0].split()[0] for row in read_rows(html)]
+    comments: list[str] = re.findall(COMMENT_CELL, html, re.DOTALL)
+    return dict(zip(names, map(unescape, comments), strict=True))
+
+
 def read_rows(html: str) -> list[list[str]]:
-    """Rend le nom de chaque période, sans ses balises, puis ses résultats."""
-    body = html.partition("<tbody>")[2]
-    rows: list[str] = re.findall(r"<tr>(.*?)</tr>", body, re.DOTALL)
+    """Rend le nom de chaque période, sans ses balises, puis ses résultats.
+
+    Son commentaire est rendu par `read_period_comments`, et son lien par
+    `read_period_links`.
+    """
+    body = re.sub(COMMENT_CELL, "", html.partition("<tbody>")[2], flags=re.DOTALL)
+    body = re.sub(PERIOD_LINK, r"\2", body)
+    rows: list[str] = re.findall(r"<tr.*?>(.*?)</tr>", body, re.DOTALL)
     cells: list[list[str]] = [
         re.findall(r"<t[hd].*?>(.*?)</t[hd]>", row, re.DOTALL) for row in rows
     ]
@@ -1251,6 +1289,237 @@ def test_summaries_have_one_column_per_chosen_summary(
         *("moyenne", "maximum", "moyenne pondérée"),
         "progression",
     ]
+
+
+def test_summaries_show_the_comment_of_each_period(
+    results_client: FlaskClient, database_path: Path
+) -> None:
+    with closing(connect(database_path)) as connection, connection:
+        # L'année 2024 et le mois de janvier 2024 commencent le même jour, mais ce mois
+        # n'a aucune journée. L'année 2025 et le mois de janvier 2025, eux, en ont.
+        _ = connection.execute(
+            """
+            INSERT INTO period_comment (period_type, start_day, comment)
+            VALUES
+                ('week', '2024-12-30', 'fêtes'),
+                ('month', '2025-01-01', 'a < b' || char(10) || '  "c"'),
+                ('month', '2024-01-01', 'sans journée'),
+                ('year', '2025-01-01', 'année calme')
+            """
+        )
+    pages = {
+        url: read_period_comments(results_client.get(f"/summaries/{url}").text)
+        for url in ("week/2026", "week/2025", "month", "year")
+    }
+    assert pages == {
+        "week/2026": {"2026-S11": ""},
+        "week/2025": {"2025-S24": "", "2025-S01": "fêtes"},
+        "month": {
+            **{"2026-03": "", "2025-06": "", "2025-01": 'a < b\n  "c"'},
+            "2024-12": "",
+        },
+        "year": {"2026": "", "2025": "année calme", "2024": ""},
+    }
+    head = results_client.get("/summaries/month").text.partition("<tbody>")[0]
+    assert head.count(">Commentaire</th>") == 1
+    # Les commentaires des journées ne sont pas affichés.
+    assert "Commentaire" not in results_client.get("/summaries/day").text
+
+
+def test_each_period_leads_to_its_page_and_back(results_client: FlaskClient) -> None:
+    pages = {
+        url: read_period_links(results_client.get(f"/summaries/{url}").text)
+        for url in ("week/2025", "month", "year")
+    }
+    assert pages["week/2025"] == [
+        ("2025-06-09", "/period-comments/week/2025-06-09", "2025-S24"),
+        # Le lundi est en 2024, mais la semaine est affichée en 2025.
+        ("2024-12-30", "/period-comments/week/2024-12-30", "2025-S01"),
+    ]
+    month = ("2026-03-01", "/period-comments/month/2026-03-01", "2026-03")
+    year = ("2026-01-01", "/period-comments/year/2026-01-01", "2026")
+    assert (pages["month"][0], pages["year"][0]) == (month, year)
+    for table_url, links in pages.items():
+        for anchor, url, name in links:
+            response = results_client.get(url)
+            assert response.status_code == 200
+            assert f"<h1>Commenter {name}</h1>" in response.text
+            back = f'<a href="/summaries/{table_url}#{anchor}">Revenir aux résumés</a>'
+            assert back in response.text
+
+
+def test_period_page_shows_its_dates_and_its_comment(
+    results_client: FlaskClient, database_path: Path
+) -> None:
+    with closing(connect(database_path)) as connection, connection:
+        _ = connection.execute(
+            """
+            INSERT INTO period_comment (period_type, start_day, comment)
+            VALUES
+                ('week', '2024-12-30', char(10) || 'a < b' || char(10) || '  "c"'),
+                ('year', '2025-01-01', 'année calme')
+            """
+        )
+    fields = {
+        url: read_textarea(results_client.get(f"/period-comments/{url}").text)
+        for url in ("week/2024-12-30", "month/2025-01-01", "year/2025-01-01")
+    }
+    assert fields == {
+        "week/2024-12-30": '\na < b\n  "c"',
+        # Ce mois commence le même jour que l'année commentée.
+        "month/2025-01-01": "",
+        "year/2025-01-01": "année calme",
+    }
+    week = results_client.get("/period-comments/week/2024-12-30").text
+    assert "<p>Semaine du 30 décembre 2024 au 5 janvier 2025</p>" in week
+    month = results_client.get("/period-comments/month/2025-01-01").text
+    assert "Semaine" not in month
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        # Aucune journée.
+        *("week/2025-01-06", "month/2024-01-01", "year/2023-01-01"),
+        # Pas le premier jour de la période.
+        *("week/2024-12-31", "month/2025-01-02", "year/2025-06-01"),
+        # Date ou sorte de période incorrecte.
+        *("week/2025-02-30", "week/2025-W01-1", "month/2025-01", "week/hier"),
+        *("day/2025-01-01", "decade/2020-01-01", "Week/2024-12-30"),
+    ],
+)
+def test_period_page_refuses_an_unknown_period(
+    results_client: FlaskClient, database_path: Path, url: str
+) -> None:
+    url = f"/period-comments/{url}"
+    refused = submit(results_client, url, comment="perdu")
+    for response in (results_client.get(url), refused):
+        assert response.status_code == 404
+        assert (
+            '<p role="alert">Cette période n\'existe pas, ou aucune de ses journées '
+            + "n'est enregistrée.</p>"
+        ) in response.text
+        assert '<a href="/summaries/week">Aller aux résumés</a>' in response.text
+        assert "<textarea" not in response.text
+    assert read_saved_comments(database_path) == {}
+
+
+@pytest.mark.parametrize(
+    ("url", "table_url", "start_day"),
+    [
+        # Le lundi est en 2024, mais la semaine est affichée en 2025.
+        ("week/2024-12-30", "week/2025", "2024-12-30"),
+        ("month/2025-01-01", "month", "2025-01-01"),
+        # Une période en cours peut aussi être commentée.
+        ("year/2026-01-01", "year", "2026-01-01"),
+    ],
+)
+def test_submit_period_comment_saves_it_and_returns_to_its_row(
+    results_client: FlaskClient, url: str, table_url: str, start_day: str
+) -> None:
+    url = f"/period-comments/{url}"
+    comment = "  un <b>\r\n  deux \r\n"
+    response = submit(results_client, url, comment=comment)
+    location = f"/summaries/{table_url}?saved={start_day}#{start_day}"
+    assert (response.status_code, response.location) == (303, location)
+    html = results_client.get(location).text
+    # Le message n'est affiché que sur la ligne de la période.
+    row = html.partition(f'<tr id="{start_day}">')[2].partition("</tr>")[0]
+    message = '<p role="status">Enregistré.</p>'
+    assert f'<td class="comment">{message}un &lt;b&gt;\n  deux</td>' in row
+    assert html.count("role=") == 1
+    assert read_textarea(results_client.get(url).text) == "un <b>\n  deux"
+
+
+def test_period_page_loads_the_scripts_of_its_form(results_client: FlaskClient) -> None:
+    url = "/period-comments/year/2025-01-01"
+    page = results_client.get(url).text
+    # Les scripts cherchent le formulaire à leur chargement, et un seul par page.
+    assert page.count('method="post"') == 1
+    for script in ("day.js", "unsaved_changes.js"):
+        assert page.index("</form>") < page.index(f'<script src="/static/{script}">')
+    # Le formulaire et le lien du tableau, que compare `saved_comment.js`.
+    assert f'<form method="post" action="{url}"' in page
+    assert f'<a href="{url}">2025</a>' in results_client.get("/summaries/year").text
+    # Sans formulaire, ces scripts échoueraient.
+    unknown = results_client.get("/period-comments/year/2023-01-01").text
+    assert "<script" not in unknown
+
+
+def test_only_a_saved_comment_is_reported_to_its_page(
+    results_client: FlaskClient,
+) -> None:
+    script = '<script src="/static/saved_comment.js">'
+    assert script not in results_client.get("/summaries/year").text
+    html = results_client.get("/summaries/year?saved=2025-01-01").text
+    # Le script cherche le message à son chargement.
+    assert html.index('role="status"') < html.index(script)
+    assert results_client.get("/static/saved_comment.js").status_code == 200
+
+
+@pytest.mark.parametrize("comment", ["", " \r\n "])
+def test_empty_period_comment_is_erased(
+    results_client: FlaskClient, database_path: Path, comment: str
+) -> None:
+    for period in ("month", "year"):
+        url = f"/period-comments/{period}/2025-01-01"
+        assert submit(results_client, url, comment=period).status_code == 303
+    url = "/period-comments/month/2025-01-01"
+    response = submit(results_client, url, comment=comment)
+    assert response.status_code == 303
+    html = results_client.get(response.location or "").text
+    message = '<p role="status">Effacé.</p>'
+    assert f'<td class="comment">{message}</td>' in html
+    year = ("year", date(2025, 1, 1))
+    assert read_saved_comments(database_path) == {year: "year"}
+
+
+def test_period_comment_needs_its_field(
+    results_client: FlaskClient, database_path: Path
+) -> None:
+    url = "/period-comments/year/2025-01-01"
+    assert submit(results_client, url, comment="calme").status_code == 303
+    before = read_saved_comments(database_path)
+    # Sans ce refus, la demande effacerait le commentaire.
+    assert submit(results_client, url).status_code == 400
+    assert read_saved_comments(database_path) == before
+
+
+def test_submit_period_comment_refuses_other_sites(
+    results_client: FlaskClient, database_path: Path
+) -> None:
+    response = results_client.post(
+        "/period-comments/year/2025-01-01",
+        data={"comment": "calme"},
+        headers={"Origin": "https://example.com"},
+    )
+    assert response.status_code == 403
+    assert read_saved_comments(database_path) == {}
+
+
+def test_period_comment_comes_back_with_its_day(results_client: FlaskClient) -> None:
+    # La seule journée de cette semaine et de ce mois.
+    day_url, url = "/days/2025-06-10", "/period-comments/week/2025-06-09"
+    assert submit(results_client, url, comment="canicule").status_code == 303
+    assert submit(results_client, day_url, comment="").status_code == 303
+    assert results_client.get(url).status_code == 404
+    assert "canicule" not in results_client.get("/summaries/week/2025").text
+    assert submit(results_client, day_url, comment="retour").status_code == 303
+    comments = read_period_comments(results_client.get("/summaries/week/2025").text)
+    assert comments == {"2025-S24": "canicule", "2025-S01": ""}
+
+
+def test_import_keeps_the_period_comment_of_vidimost(
+    client: FlaskClient, database_path: Path
+) -> None:
+    day: list[Value] = [date(2026, 3, 14), 12.5]
+    assert submit_file(client, make_history_file(day)).status_code == 200
+    monday = date(2026, 3, 9)
+    assert read_saved_comments(database_path) == {("week", monday): "vacances"}
+    url = f"/period-comments/week/{monday}"
+    assert submit(client, url, comment="travail").status_code == 303
+    assert submit_file(client, make_history_file(day)).status_code == 200
+    assert read_saved_comments(database_path) == {("week", monday): "travail"}
 
 
 def test_summaries_highlight_only_the_incomplete_period(
@@ -1482,9 +1751,9 @@ def test_day_values_say_what_is_missing(
 
 
 def read_shades(html: str) -> list[list[tuple[str, str]]]:
-    """Rend, ligne par ligne, le texte de chaque case et ses classes."""
-    body = html.partition("<tbody>")[2]
-    rows: list[str] = re.findall(r"<tr>(.*?)</tr>", body, re.DOTALL)
+    """Rend, ligne par ligne, le texte de chaque résultat et ses classes."""
+    body = re.sub(COMMENT_CELL, "", html.partition("<tbody>")[2], flags=re.DOTALL)
+    rows: list[str] = re.findall(r"<tr.*?>(.*?)</tr>", body, re.DOTALL)
     cells: list[list[tuple[str, str]]] = [
         re.findall(r'<td(?: class="(.*?)")?>(.*?)</td>', row) for row in rows
     ]

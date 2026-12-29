@@ -4,6 +4,9 @@
 const table = document.querySelector(".summary-table");
 const titleRow = table.tHead.rows[table.tHead.rows.length - 1];
 const NO_COLUMN = -1;
+// Cases en tête de chaque ligne qui manquent dans la dernière ligne de titres : la
+// période et, dans les résumés, le commentaire. Elles n'ont pas de contour.
+const leadingCells = table.tBodies[0].rows[0].cells.length - titleRow.cells.length;
 let pointedColumn = NO_COLUMN;
 
 function findColumn(cell) {
@@ -14,8 +17,7 @@ function findColumn(cell) {
   if (table.tHead.contains(cell)) {
     return NO_COLUMN;
   }
-  // La période, en tête de ligne, n'a pas de case dans la dernière ligne de titres.
-  return cell.cellIndex - 1;
+  return Math.max(cell.cellIndex - leadingCells, NO_COLUMN);
 }
 
 function listCells(column) {
@@ -23,7 +25,7 @@ function listCells(column) {
     return [];
   }
   const rows = [...table.tBodies[0].rows];
-  return [titleRow.cells[column], ...rows.map((row) => row.cells[column + 1])];
+  return [titleRow.cells[column], ...rows.map((row) => row.cells[column + leadingCells])];
 }
 
 function pointColumn(column) {

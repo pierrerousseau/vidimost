@@ -706,6 +706,22 @@ def update_daily_entry(
         delete_blank_entries(connection, [day_text])
 
 
+def update_period_comment(
+    connection: sqlite3.Connection,
+    period_type: PeriodType,
+    start_day: date,
+    comment: str | None,
+) -> None:
+    """Efface le commentaire si `comment` vaut `None`."""
+    with connection:
+        _ = connection.execute(
+            "DELETE FROM period_comment WHERE period_type = ? AND start_day = ?",
+            (period_type, start_day.isoformat()),
+        )
+        if comment is not None:
+            insert_period_comments(connection, {(period_type, start_day): comment})
+
+
 def place_missing_last(received: Collection[int], saved: Iterable[int]) -> list[int]:
     """Un élément absent de la demande a pu être créé depuis l'ouverture de la page."""
     return [*received, *(id for id in saved if id not in received)]
