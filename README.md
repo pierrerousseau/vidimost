@@ -2,7 +2,7 @@
 
 Vidimost conserve des données relevées chaque jour (sommeil, météo, sport…), calcule leurs résumés par semaine, par mois et par année, et montre leur évolution. Il s'utilise dans le navigateur. Le programme et les données restent sur votre machine.
 
-Le projet débute : pour l'instant, Vidimost permet de créer, de modifier et d'ordonner ses groupes et ses mesures, d'importer l'historique d'un tableur, de saisir et de corriger ses journées, de consulter leurs résumés et de voir l'évolution d'une mesure, mais pas encore de commenter une période. La suite est décrite dans les [specs](docs/specs/README.md).
+Le projet débute : pour l'instant, Vidimost permet de créer, de modifier, d'ordonner et de supprimer ses groupes et ses mesures, d'importer l'historique d'un tableur, de saisir et de corriger ses journées, de consulter leurs résumés et de voir l'évolution d'une mesure, mais pas encore de commenter une période. La suite est décrite dans les [specs](docs/specs/README.md).
 
 ## Installer
 
@@ -28,13 +28,21 @@ La page n'est accessible que depuis cette machine.
 
 La page « Modifier les mesures », accessible depuis « Mesures », présente tous les groupes et toutes les mesures dans un seul tableau. Changez les noms, les groupes, les unités ou les décimales, puis enregistrez le tout. Vos valeurs, vos résumés et vos couleurs ne changent pas.
 
-Le nombre de décimales ne règle que l'affichage des résultats : les valeurs restent enregistrées en entier. Le type d'une mesure ne peut pas changer. Une mesure qui change de groupe se place à la fin du nouveau.
+Le nombre de décimales ne règle que l'affichage des résultats : les valeurs restent enregistrées en entier. Le type d'une mesure ne peut pas changer : il faut la supprimer, avec ses valeurs, puis la recréer. Une mesure qui change de groupe se place à la fin du nouveau.
 
 Dans la colonne « Ordre », les flèches `↑` et `↓` déplacent une mesure dans son groupe, ou un groupe avec toutes ses mesures. Le nouvel ordre s'enregistre avec le reste du tableau, et toutes les autres pages le suivent.
 
 Décochez « Suivie » pour retirer une mesure de la page « Journée ». Elle garde ses valeurs et reste dans les autres pages. Cochez la case de nouveau pour reprendre la saisie.
 
 Si vous importez encore un tableur, faites-y les mêmes changements de nom et de groupe, comme expliqué dans « [Importer un tableur](#importer-un-tableur) ».
+
+## Supprimer une mesure ou un groupe
+
+Dans la page « Mesures », le lien « Supprimer » d'une mesure mène à une confirmation, qui indique combien de valeurs seront effacées et de quelles dates. **La suppression est définitive** et Vidimost ne fait pas de copie avant : gardez la vôtre, comme expliqué dans « [Vos données](#vos-données) ». Pour garder les valeurs d'une mesure, décochez plutôt « Suivie ».
+
+Une mesure qui sert de poids à une moyenne pondérée ne peut pas être supprimée : choisissez d'abord un autre poids dans « Choix des résumés ». Un groupe ne se supprime que s'il est vide.
+
+Une journée qui n'a plus ni valeur ni commentaire disparaît avec la mesure. Si la mesure ou le groupe est encore dans votre tableur, le prochain import les créera de nouveau.
 
 ## Choisir les résumés
 

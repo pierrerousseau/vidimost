@@ -304,6 +304,13 @@ td {
   border-bottom: 1px solid var(--line);
   text-align: left;
 }
+/* Les cinq colonnes de la page « Mesures » tiennent dans une fenêtre étroite. */
+@media (max-width: 40rem) {
+  th,
+  td {
+    padding-inline: 0.5rem;
+  }
+}
 thead,
 [scope="rowgroup"],
 [scope="rowgroup"] + td {

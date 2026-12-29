@@ -3,6 +3,7 @@ from datetime import date, timedelta
 import pytest
 
 from vidimost.display import (
+    describe_loss,
     find_period_start,
     format_automatic_number,
     format_day,
@@ -11,6 +12,7 @@ from vidimost.display import (
     format_result,
     format_week_days,
     is_period_incomplete,
+    label_measure_deletion,
 )
 from vidimost.repository import PeriodType, SummaryType
 
@@ -154,3 +156,40 @@ def test_period_is_incomplete_until_its_last_day_has_passed(
     assert is_period_incomplete(period_type, start_day, start_day)
     assert is_period_incomplete(period_type, start_day, last_day)
     assert not is_period_incomplete(period_type, start_day, next_day)
+
+
+@pytest.mark.parametrize(
+    ("days", "expected"),
+    [
+        ([], "Elle n'a aucune valeur."),
+        (
+            [date(2025, 3, 1)],
+            "Sa seule valeur, du samedi 1er mars 2025, sera effacée.",
+        ),
+        (
+            # Dans le désordre, comme la base peut les rendre.
+            [date(2025, 1, 2), date(2025, 1, 3), date(2025, 1, 1)],
+            "Ses 3 valeurs, du mercredi 1er janvier 2025 au vendredi 3 janvier 2025, "
+            + "seront effacées.",
+        ),
+        (
+            [date(2025, 1, 1) + timedelta(days=offset) for offset in range(1105)],
+            "Ses 1\u202f105 valeurs, du mercredi 1er janvier 2025 au lundi 10 janvier "
+            + "2028, seront effacées.",
+        ),
+    ],
+)
+def test_describe_loss(days: list[date], expected: str) -> None:
+    assert describe_loss(days) == expected
+
+
+@pytest.mark.parametrize(
+    ("value_count", "expected"),
+    [
+        (0, "Supprimer la mesure"),
+        (1, "Supprimer la mesure et sa valeur"),
+        (1105, "Supprimer la mesure et ses 1\u202f105 valeurs"),
+    ],
+)
+def test_label_measure_deletion(value_count: int, expected: str) -> None:
+    assert label_measure_deletion(value_count) == expected

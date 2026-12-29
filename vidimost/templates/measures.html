@@ -4,6 +4,12 @@
 {% block title %}Mesures{% endblock %}
 {% block content %}
       <h1>Mesures</h1>
+      {% if deleted_measure %}
+      <p role="status">Mesure supprimée : {{ deleted_measure }}</p>
+      {% endif %}
+      {% if deleted_group %}
+      <p role="status">Groupe supprimé : {{ deleted_group }}</p>
+      {% endif %}
       <p><a href="{{ url_for('show_measure_settings') }}">Modifier les mesures</a></p>
       <p><a href="{{ url_for('show_summary_choices') }}">Choix des résumés</a></p>
       <p><a href="{{ url_for('show_color_choices') }}">Choix des couleurs</a></p>
@@ -51,6 +57,7 @@
               <th scope="col">Type</th>
               <th scope="col">Unité</th>
               <th scope="col">Décimales</th>
+              <th scope="col">Suppression</th>
             </tr>
           </thead>
           <tbody>
@@ -60,6 +67,7 @@
               <td>{{ value_type_labels[measure.value_type] }}</td>
               <td>{{ measure.unit if measure.unit is not none }}</td>
               <td>{{ measure.decimals if measure.decimals is not none }}</td>
+              <td><a href="{{ url_for('show_measure_deletion', measure_id=measure.id) }}" aria-label="{{ measure_labels[measure.id] }} : supprimer">Supprimer</a></td>
             </tr>
         {% if loop.last %}
           </tbody>
@@ -67,6 +75,7 @@
         {% endif %}
         {% else %}
         <p class="info">Aucune mesure dans ce groupe.</p>
+        <p><a href="{{ url_for('show_group_deletion', group_id=group.id) }}" aria-label="{{ group.name }} : supprimer le groupe">Supprimer le groupe</a></p>
         {% endfor %}
       </section>
       {% else %}

@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+{% set menu_entry = "measures" %}
+{% block title %}Supprimer un groupe{% endblock %}
+{% block content %}
+      <h1>Supprimer un groupe</h1>
+      {% if name is none %}
+      <p role="alert">Ce groupe n'existe pas, ou il est déjà supprimé.</p>
+      {% elif has_measures %}
+      <p role="alert">« {{ name }} » ne peut pas être supprimé, car il contient au moins une mesure.</p>
+      <p>Supprimez d'abord ses mesures, ou changez-les de groupe dans « <a href="{{ url_for('show_measure_settings') }}">Modifier les mesures</a> ».</p>
+      {% else %}
+      {% if has_changed %}
+      <p role="alert">Rien n'a été supprimé : le groupe a changé depuis l'affichage de cette page. Relisez-la avant de confirmer de nouveau.</p>
+      {% endif %}
+      <p>Groupe à supprimer : <strong>{{ name }}</strong></p>
+      <p>Il ne contient aucune mesure, donc aucune valeur ne sera effacée.</p>
+      <p>Si ce groupe est encore dans votre tableur, le prochain import le créera de nouveau.</p>
+      {# Le serveur compare ce champ à la base avant de supprimer. #}
+      <form method="post" action="{{ url_for('submit_group_deletion', group_id=group_id) }}" autocomplete="off">
+        <input type="hidden" name="name" value="{{ name }}">
+        <button>Supprimer le groupe</button>
+      </form>
+      {% endif %}
+      <p><a href="{{ url_for('show_measures') }}">Revenir aux mesures</a></p>
+{% endblock %}

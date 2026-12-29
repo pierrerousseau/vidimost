@@ -11,6 +11,7 @@ from vidimost.database import connect
 from vidimost.repository import (
     ColorChoice,
     DailyEntryUpdate,
+    GroupNotEmptyError,
     MeasureSettings,
     NameTakenError,
     NewMeasure,
@@ -18,8 +19,12 @@ from vidimost.repository import (
     PeriodType,
     SummaryChoice,
     Thresholds,
+    ValuesChangedError,
+    WeightInUseError,
     create_group,
     create_measure,
+    delete_group,
+    delete_measure,
     list_change_ranges,
     list_color_choices,
     list_colored_values,
@@ -929,3 +934,97 @@ def test_mean_close_to_zero_is_not_blurred_by_binary_rounding(
         )
     results = list_period_results(history_connection, "week")
     assert results[date(2026, 3, 9), 1]["mean"] == 0.05
+
+
+def read_everything(connection: sqlite3.Connection) -> list[list[tuple[object, ...]]]:
+    tables = ("measure_group", "measure", "measure_summary")
+    tables += ("daily_entry", "daily_value", "period_comment")
+    return [
+        read_table(connection, f"SELECT * FROM {table} ORDER BY 1, 2")
+        for table in tables
+    ]
+
+
+def test_delete_measure_erases_it_with_its_values(
+    settings_connection: sqlite3.Connection,
+) -> None:
+    _ = settings_connection.executescript(
+        """
+        INSERT INTO daily_entry (day, comment)
+        VALUES ('2026-03-15', NULL), ('2026-03-16', 'repos'), ('2026-03-17', NULL);
+        INSERT INTO daily_value (measure_id, value_type, day, number_value)
+        VALUES
+            (11, 'number', '2026-03-14', 1), (11, 'number', '2026-03-15', 2),
+            (11, 'number', '2026-03-16', 3), (12, 'number', '2026-03-17', 4);
+        """
+    )
+    delete_measure(settings_connection, 11, 3)
+    query = "SELECT id FROM measure ORDER BY id"
+    assert read_table(settings_connection, query) == [(10,), (12,), (13,), (14,)]
+    query = "SELECT * FROM measure_summary"
+    assert read_table(settings_connection, query) == [(10, "number", "mean")]
+    # Le 15 n'avait que cette mesure. Le 16 aussi, mais il a un commentaire.
+    query = "SELECT * FROM daily_entry ORDER BY day"
+    assert read_table(settings_connection, query) == [
+        *[("2026-03-14", None), ("2026-03-16", "repos"), ("2026-03-17", None)]
+    ]
+    query = "SELECT measure_id, day FROM daily_value ORDER BY measure_id"
+    assert read_table(settings_connection, query) == [
+        *[(10, "2026-03-14"), (12, "2026-03-17"), (14, "2026-03-14")]
+    ]
+
+
+def test_delete_measure_leaves_the_others_as_they_are(
+    settings_connection: sqlite3.Connection,
+) -> None:
+    before = read_everything(settings_connection)
+    new = make_measure(1, "vélo")
+    create_measure(settings_connection, new)
+    # Une mesure sans valeur se supprime aussi.
+    delete_measure(settings_connection, 15, 0)
+    assert read_everything(settings_connection) == before
+    # Une mesure pondérée libère son poids, qui peut alors être supprimé.
+    delete_measure(settings_connection, 11, 0)
+    delete_measure(settings_connection, 10, 1)
+    assert list_names(settings_connection)["sport"] == []
+
+
+@pytest.mark.parametrize(
+    ("measure_id", "value_count", "error"),
+    [
+        # « pas » a une valeur et sert de poids.
+        (10, 1, WeightInUseError),
+        (10, 0, ValuesChangedError),
+        (14, 2, ValuesChangedError),
+        # Déjà supprimée depuis l'affichage de la confirmation.
+        (99, 1, ValuesChangedError),
+    ],
+)
+def test_refused_deletion_erases_nothing(
+    settings_connection: sqlite3.Connection,
+    measure_id: int,
+    value_count: int,
+    error: type[Exception],
+) -> None:
+    before = read_everything(settings_connection)
+    with pytest.raises(error):
+        delete_measure(settings_connection, measure_id, value_count)
+    assert not settings_connection.in_transaction
+    assert read_everything(settings_connection) == before
+
+
+def test_delete_group_only_removes_an_empty_one(
+    settings_connection: sqlite3.Connection,
+) -> None:
+    create_group(settings_connection, "maison")
+    before = read_everything(settings_connection)
+    with pytest.raises(GroupNotEmptyError):
+        delete_group(settings_connection, 3)
+    assert not settings_connection.in_transaction
+    assert read_everything(settings_connection) == before
+    delete_group(settings_connection, 4)
+    assert list(list_names(settings_connection)) == ["jeux", "sport", "météo"]
+    # Le groupe se libère quand sa dernière mesure est supprimée.
+    delete_measure(settings_connection, 14, 1)
+    delete_group(settings_connection, 3)
+    assert list(list_names(settings_connection)) == ["jeux", "sport"]

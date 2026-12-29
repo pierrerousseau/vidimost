@@ -1,7 +1,7 @@
 """Mise en forme des valeurs affichées, en français."""
 
 from calendar import monthrange
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
 from datetime import date, timedelta
 from decimal import ROUND_HALF_UP, Decimal
 from typing import Literal
@@ -115,6 +115,33 @@ def format_day_number(day: date) -> str:
 def format_day(day: date) -> str:
     month = MONTHS[day.month - 1]
     return f"{WEEKDAYS[day.weekday()]} {format_day_number(day)} {month} {day.year}"
+
+
+def format_count(count: int) -> str:
+    """Sépare les milliers par une espace insécable : « 1 105 »."""
+    return f"{count:,}".replace(",", "\u202f")
+
+
+def describe_loss(days: Collection[date]) -> str:
+    """Dit ce qu'effacerait la suppression d'une mesure relevée ces jours-là."""
+    if not days:
+        return "Elle n'a aucune valeur."
+    first_day, last_day = format_day(min(days)), format_day(max(days))
+    if len(days) == 1:
+        return f"Sa seule valeur, du {first_day}, sera effacée."
+    return (
+        f"Ses {format_count(len(days))} valeurs, du {first_day} au {last_day}, "
+        "seront effacées."
+    )
+
+
+def label_measure_deletion(value_count: int) -> str:
+    """Le bouton dit ce qu'il efface, pour qu'on ne le presse pas machinalement."""
+    if value_count == 0:
+        return "Supprimer la mesure"
+    if value_count == 1:
+        return "Supprimer la mesure et sa valeur"
+    return f"Supprimer la mesure et ses {format_count(value_count)} valeurs"
 
 
 def find_period_start(period_type: PeriodType, day: date) -> date:

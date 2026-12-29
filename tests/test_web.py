@@ -66,9 +66,10 @@ def filled_client(client: FlaskClient, database_path: Path) -> FlaskClient:
 
 
 def read_cells(html: str) -> list[str]:
-    # Les formulaires, avant la première section, ont aussi des titres.
+    # Les formulaires, avant la première section, ont aussi des titres. Une case qui
+    # contient un lien n'est pas rendue.
     groups = html.partition("<section>")[2]
-    cells: list[str] = re.findall(r"<(?:h2|td)>(.*?)</(?:h2|td)>", groups)
+    cells: list[str] = re.findall(r"<(?:h2|td)>([^<]*)</(?:h2|td)>", groups)
     return cells
 
 
@@ -139,6 +140,9 @@ def read_menu(html: str) -> tuple[list[tuple[str, str]], list[str]]:
         ("/measures", "Mesures"),
         ("/summary-choices", "Mesures"),
         ("/color-choices", "Mesures"),
+        # Mesure et groupe inconnus : la page qui le dit a aussi le menu.
+        ("/measures/1/deletion", "Mesures"),
+        ("/measure-groups/1/deletion", "Mesures"),
         ("/import", "Importer"),
     ],
 )
@@ -2345,3 +2349,295 @@ def test_day_without_any_tracked_measure_leads_to_the_measures(
     assert "Aucune mesure n'est suivie." in response.text
     assert '<a href="/measures">Créez-en une</a>' in response.text
     assert read_fields(response.text) == []
+
+
+def read_main(html: str) -> str:
+    """Rend le texte de la page, sans le menu ni les balises."""
+    text = re.sub(r"<.*?>", "", html.partition("<main>")[2])
+    return unescape(" ".join(text.split()))
+
+
+def test_each_measure_leads_to_its_deletion(summary_client: FlaskClient) -> None:
+    html = summary_client.get("/measures").text
+    links = re.findall(r'<a href="(/measures/.*?)" aria-label="(.*?)">(.*?)</a>', html)
+    assert links == [
+        (f"/measures/{id}/deletion", f"{label} : supprimer", "Supprimer")
+        for id, label in (
+            (3, "sport – &lt;b&gt;pas&lt;/b&gt;"),
+            (10, "sport – pluie"),
+            (1, "météo – température"),
+            (2, "météo – ciel"),
+            (9, "météo – pluie"),
+        )
+    ]
+
+
+def test_deletion_page_says_what_will_be_erased(
+    results_client: FlaskClient, database_path: Path
+) -> None:
+    before = read_measure_table(database_path), read_values(database_path)
+    response = results_client.get("/measures/3/deletion")
+    assert response.status_code == 200
+    assert "<strong>sport – &lt;b&gt;pas&lt;/b&gt;</strong>" in response.text
+    text = read_main(response.text)
+    assert (
+        "Ses 3 valeurs, du lundi 30 décembre 2024 au samedi 14 mars 2026, seront "
+        "effacées. C'est définitif."
+    ) in text
+    assert "le prochain import la créera de nouveau" in text
+    assert "décochez plutôt « Suivie » dans « Modifier les mesures »" in text
+    assert '<a href="/measures">Revenir aux mesures</a>' in response.text
+    # Ouvrir la page n'efface rien.
+    after = read_measure_table(database_path), read_values(database_path)
+    assert after == before
+
+
+def test_deletion_page_of_a_measure_without_values(
+    summary_client: FlaskClient,
+) -> None:
+    text = read_main(summary_client.get("/measures/10/deletion").text)
+    assert "Elle n'a aucune valeur. C'est définitif." in text
+    assert "Pour garder ses valeurs" not in text
+
+
+def test_deletion_page_refuses_a_weight(summary_client: FlaskClient) -> None:
+    # « pluie », du groupe « météo », sert de poids à « température ».
+    response = summary_client.get("/measures/9/deletion")
+    assert response.status_code == 200
+    text = read_main(response.text)
+    assert "« météo – pluie » ne peut pas être supprimée" in text
+    assert re.findall(r"<li>(.*?)</li>", response.text) == ["météo – température"]
+    assert '<a href="/summary-choices">Choix des résumés</a>' in response.text
+    assert "définitif" not in text
+
+
+def test_deletion_page_says_that_the_measure_is_gone(
+    summary_client: FlaskClient,
+) -> None:
+    response = summary_client.get("/measures/99/deletion")
+    assert response.status_code == 404
+    assert "Cette mesure n'existe pas, ou elle est déjà supprimée." in read_main(
+        response.text
+    )
+    assert "définitif" not in response.text
+
+
+def read_deletion_fields(client: FlaskClient, measure_id: int) -> dict[str, str]:
+    """Rend ce que le bouton de la page de confirmation enverrait."""
+    html = client.get(f"/measures/{measure_id}/deletion").text
+    fields: list[tuple[str, str]] = re.findall(
+        r'<input type="hidden" name="(.*?)" value="(.*?)">', html, re.DOTALL
+    )
+    return {name: unescape(value) for name, value in fields}
+
+
+def test_submit_deletion_erases_the_measure_everywhere(
+    results_client: FlaskClient, database_path: Path
+) -> None:
+    others = [row for row in read_measure_table(database_path) if row[0] != 3]
+    values = [row for row in read_values(database_path) if row[0] != 3]
+    page = "/measures/3/deletion"
+    assert (
+        "<button>Supprimer la mesure et ses 3 valeurs</button>"
+        in results_client.get(page).text
+    )
+    response = submit(results_client, page, **read_deletion_fields(results_client, 3))
+    assert response.status_code == 303
+    html = results_client.get(response.location).text
+    assert (
+        '<p role="status">Mesure supprimée : sport – &lt;b&gt;pas&lt;/b&gt;</p>' in html
+    )
+    assert read_measure_table(database_path) == others
+    assert read_values(database_path) == values
+    pages = [
+        *("/measures", "/measure-settings", "/summary-choices", "/color-choices"),
+        *("/summaries/week", "/summaries/month", "/summaries/year", "/summaries/day"),
+        *("/evolution", "/days/2026-03-14"),
+    ]
+    for url in pages:
+        response = results_client.get(url)
+        assert response.status_code == 200
+        assert "pas&lt;/b&gt;" not in response.text
+    # Le 30 décembre 2024 n'avait que cette mesure.
+    with closing(connect(database_path)) as connection:
+        assert date(2024, 12, 30) not in list_days(connection)
+
+
+def test_submit_deletion_asks_again_when_something_changed(
+    results_client: FlaskClient, database_path: Path
+) -> None:
+    page, fields = "/measures/3/deletion", read_deletion_fields(results_client, 3)
+    assert fields == {"label": "sport – <b>pas</b>", "value_count": "3"}
+    response = submit(results_client, "/days/2026-03-13", **{"measure-3": "5"})
+    assert response.status_code == 303
+    before = read_measure_table(database_path), read_values(database_path)
+    refused = [
+        fields,
+        # La même adresse montrait une autre mesure.
+        fields | {"label": "sport – vélo", "value_count": "4"},
+        *({"label": fields["label"]}, fields | {"value_count": "tout"}),
+    ]
+    for sent in refused:
+        response = submit(results_client, page, **sent)
+        assert response.status_code == 409
+        text = read_main(response.text)
+        assert "Rien n'a été supprimé" in text
+        assert "Ses 4 valeurs, du" in text
+    after = read_measure_table(database_path), read_values(database_path)
+    assert after == before
+    # Avec le nouveau nombre, la suppression est acceptée.
+    fields = read_deletion_fields(results_client, 3)
+    assert submit(results_client, page, **fields).status_code == 303
+
+
+def test_submit_deletion_refuses_a_weight(
+    results_client: FlaskClient, database_path: Path
+) -> None:
+    before = read_measure_table(database_path), read_values(database_path)
+    assert read_deletion_fields(results_client, 9) == {}
+    # Une demande écrite à la main, avec le bon nom et le bon nombre.
+    fields = {"label": "météo – pluie", "value_count": "1"}
+    response = submit(results_client, "/measures/9/deletion", **fields)
+    assert response.status_code == 409
+    assert re.findall(r"<li>(.*?)</li>", response.text) == ["météo – température"]
+    after = read_measure_table(database_path), read_values(database_path)
+    assert after == before
+
+
+def test_submit_deletion_twice_says_that_the_measure_is_gone(
+    summary_client: FlaskClient,
+) -> None:
+    page, fields = "/measures/10/deletion", read_deletion_fields(summary_client, 10)
+    assert submit(summary_client, page, **fields).status_code == 303
+    response = submit(summary_client, page, **fields)
+    assert response.status_code == 404
+    assert "elle est déjà supprimée" in read_main(response.text)
+
+
+def test_submit_deletion_refuses_other_sites(
+    summary_client: FlaskClient, database_path: Path
+) -> None:
+    before = read_measure_table(database_path)
+    response = summary_client.post(
+        "/measures/10/deletion",
+        data=read_deletion_fields(summary_client, 10),
+        headers={"Origin": "https://example.com"},
+    )
+    assert response.status_code == 403
+    assert read_measure_table(database_path) == before
+
+
+def test_measure_with_a_name_on_two_lines_can_be_deleted(
+    summary_client: FlaskClient, database_path: Path
+) -> None:
+    """Le tableur permet un tel nom, et l'import le garde."""
+    with closing(connect(database_path)) as connection, connection:
+        _ = connection.execute("UPDATE measure SET name = 'a\nb' WHERE id = 10")
+    fields = read_deletion_fields(summary_client, 10)
+    # Un navigateur sépare les lignes ainsi.
+    fields["label"] = fields["label"].replace("\n", "\r\n")
+    response = submit(summary_client, "/measures/10/deletion", **fields)
+    assert response.status_code == 303
+
+
+def test_deleted_measure_can_be_created_again_with_another_type(
+    results_client: FlaskClient, database_path: Path
+) -> None:
+    fields = read_deletion_fields(results_client, 3)
+    assert submit(results_client, "/measures/3/deletion", **fields).status_code == 303
+    new = {"group_id": "2", "name": "<b>pas</b>", "value_type": "text"}
+    assert submit(results_client, "/measures", **new).status_code == 303
+    id = [row[0] for row in read_measure_table(database_path)][-1]
+    assert id not in [row[0] for row in read_values(database_path)]
+    day = results_client.get("/days/2026-03-14").text
+    assert ("&lt;b&gt;pas&lt;/b&gt;", "") in read_fields(day)
+
+
+def test_day_opened_before_a_deletion_saves_its_other_values(
+    results_client: FlaskClient, database_path: Path
+) -> None:
+    fields = read_deletion_fields(results_client, 3)
+    assert submit(results_client, "/measures/3/deletion", **fields).status_code == 303
+    # La page montrait encore « pas », et l'envoie avec le reste.
+    day = {"measure-3": "8", "measure-10": "4", "measure-1": "11", "comment": "vu"}
+    assert submit(results_client, "/days/2026-03-14", **day).status_code == 303
+    entry = read_entry(database_path, date(2026, 3, 14))
+    assert entry["comment"] == "vu"
+    assert (entry["values"][1], entry["values"][10]) == (11, 4)
+    assert 3 not in entry["values"]
+
+
+def read_groups(client: FlaskClient) -> list[str]:
+    html = client.get("/measures").text.partition("<section>")[2]
+    return re.findall(r"<h2>(.*?)</h2>", html)
+
+
+def test_only_an_empty_group_leads_to_its_deletion(
+    summary_client: FlaskClient,
+) -> None:
+    html = summary_client.get("/measures").text
+    links = re.findall(r'<a href="(/measure-groups/.*?)" aria-label="(.*?)">', html)
+    assert links == [("/measure-groups/3/deletion", "jeux : supprimer le groupe")]
+
+
+def test_submit_deletion_removes_an_empty_group(
+    summary_client: FlaskClient, database_path: Path
+) -> None:
+    measures = read_measure_table(database_path)
+    page = "/measure-groups/3/deletion"
+    response = summary_client.get(page)
+    assert response.status_code == 200
+    assert "Groupe à supprimer : jeux" in read_main(response.text)
+    assert '<input type="hidden" name="name" value="jeux">' in response.text
+    # Ouvrir la page ne supprime rien.
+    assert read_groups(summary_client) == ["sport", "météo", "jeux"]
+    response = submit(summary_client, page, name="jeux")
+    assert response.status_code == 303
+    html = summary_client.get(response.location).text
+    assert '<p role="status">Groupe supprimé : jeux</p>' in html
+    for url in ("/measures", "/measure-settings", "/evolution"):
+        assert "jeux" not in summary_client.get(url).text
+    assert read_measure_table(database_path) == measures
+    # Un second envoi, comme un double clic, dit que c'est déjà fait.
+    response = submit(summary_client, page, name="jeux")
+    assert response.status_code == 404
+    assert "il est déjà supprimé" in read_main(response.text)
+
+
+def test_submit_deletion_keeps_a_group_filled_since(
+    summary_client: FlaskClient,
+) -> None:
+    new = {"group_id": "3", "name": "échecs", "value_type": "number", "decimals": "0"}
+    assert submit(summary_client, "/measures", **new).status_code == 303
+    page = "/measure-groups/3/deletion"
+    response = submit(summary_client, page, name="jeux")
+    assert response.status_code == 409
+    for text in (response.text, summary_client.get(page).text):
+        assert "« jeux » ne peut pas être supprimé" in read_main(text)
+        assert "<button>" not in text
+    assert read_groups(summary_client) == ["sport", "météo", "jeux"]
+
+
+def test_submit_deletion_asks_again_for_a_renamed_group(
+    summary_client: FlaskClient,
+) -> None:
+    fields = read_settings_page(summary_client) | {"group_name-3": "échecs"}
+    assert submit(summary_client, "/measure-settings", **fields).status_code == 303
+    response = submit(summary_client, "/measure-groups/3/deletion", name="jeux")
+    assert response.status_code == 409
+    text = read_main(response.text)
+    assert "Rien n'a été supprimé" in text
+    assert "Groupe à supprimer : échecs" in text
+    assert read_groups(summary_client) == ["sport", "météo", "échecs"]
+
+
+def test_submit_group_deletion_refuses_other_sites(
+    summary_client: FlaskClient,
+) -> None:
+    response = summary_client.post(
+        "/measure-groups/3/deletion",
+        data={"name": "jeux"},
+        headers={"Origin": "https://example.com"},
+    )
+    assert response.status_code == 403
+    assert read_groups(summary_client) == ["sport", "météo", "jeux"]

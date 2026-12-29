@@ -38,10 +38,12 @@ from vidimost.display import (
     SUMMARY_TYPE_LABELS,
     VALUE_TYPE_LABELS,
     ThresholdPosition,
+    describe_loss,
     find_period_end,
     format_automatic_number,
     format_day,
     format_value,
+    label_measure_deletion,
     label_measures,
 )
 from vidimost.errors import SpreadsheetError
@@ -93,14 +95,19 @@ from vidimost.forms import (
 from vidimost.history import DAY_SHEET, PERIOD_SHEETS, parse_history
 from vidimost.importer import ImportReport, import_history
 from vidimost.repository import (
+    GroupNotEmptyError,
     Measure,
     NameTakenError,
     PeriodResults,
     PeriodType,
     SummaryType,
     Thresholds,
+    ValuesChangedError,
+    WeightInUseError,
     create_group,
     create_measure,
+    delete_group,
+    delete_measure,
     list_change_ranges,
     list_color_choices,
     list_colored_values,
@@ -157,15 +164,20 @@ def render_measures(
     measure_input: MeasureInput = BLANK_MEASURE,
     measure_errors: Mapping[str, str] | None = None,
 ) -> str:
+    groups, measures = list_groups(connection), list_measures(connection)
     return render_template(
         "measures.html",
-        groups=list_groups(connection),
-        measures=list_measures(connection),
+        groups=groups,
+        measures=measures,
+        measure_labels=label_measures(groups, measures),
         value_type_labels=VALUE_TYPE_LABELS,
         group_name=group_name,
         group_error=group_error,
         measure_input=measure_input,
         measure_errors=measure_errors or {},
+        # Ajoutés à l'adresse par les deux pages de suppression.
+        deleted_measure=request.args.get("deleted_measure"),
+        deleted_group=request.args.get("deleted_group"),
     )
 
 
@@ -207,6 +219,102 @@ def submit_measure(database_path: Path) -> Response | tuple[str, HTTPStatus]:
                 )
         page = render_measures(connection, measure_input=values, measure_errors=errors)
     return page, HTTPStatus.UNPROCESSABLE_ENTITY
+
+
+def list_weighted_ids(connection: sqlite3.Connection, weight_id: int) -> list[int]:
+    choices = list_summary_choices(connection)
+    return [id for id, choice in choices.items() if choice["weight_id"] == weight_id]
+
+
+def render_measure_deletion(
+    connection: sqlite3.Connection, measure_id: int, has_changed: bool = False
+) -> tuple[str, HTTPStatus]:
+    labels = label_measures(list_groups(connection), list_measures(connection))
+    days = list_measure_values(connection, measure_id).keys()
+    page = render_template(
+        "measure_deletion.html",
+        measure_id=measure_id,
+        label=labels.get(measure_id),
+        weighted_labels=[
+            labels[id] for id in list_weighted_ids(connection, measure_id)
+        ],
+        loss=describe_loss(days),
+        value_count=len(days),
+        button_label=label_measure_deletion(len(days)),
+        has_changed=has_changed,
+    )
+    return page, HTTPStatus.OK if measure_id in labels else HTTPStatus.NOT_FOUND
+
+
+def show_measure_deletion(
+    database_path: Path, measure_id: int
+) -> tuple[str, HTTPStatus]:
+    with closing(connect(database_path)) as connection:
+        return render_measure_deletion(connection, measure_id)
+
+
+def submit_measure_deletion(
+    database_path: Path, measure_id: int
+) -> Response | tuple[str, HTTPStatus]:
+    """Ne supprime que ce que la confirmation a montré : cette mesure et ces valeurs."""
+    # Un nom importé peut avoir deux lignes, que le navigateur sépare par « \r\n ».
+    shown_label = request.form.get("label", "").replace("\r\n", "\n")
+    value_count = request.form.get("value_count", type=int)
+    with closing(connect(database_path)) as connection:
+        labels = label_measures(list_groups(connection), list_measures(connection))
+        if measure_id not in labels:
+            return render_measure_deletion(connection, measure_id)
+        if value_count is None or shown_label != labels[measure_id]:
+            page, _ = render_measure_deletion(connection, measure_id, has_changed=True)
+            return page, HTTPStatus.CONFLICT
+        try:
+            delete_measure(connection, measure_id, value_count)
+        except (ValuesChangedError, WeightInUseError):
+            page, _ = render_measure_deletion(connection, measure_id, has_changed=True)
+            return page, HTTPStatus.CONFLICT
+    url = url_for("show_measures", deleted_measure=shown_label)
+    return redirect(url, HTTPStatus.SEE_OTHER)
+
+
+def render_group_deletion(
+    connection: sqlite3.Connection, group_id: int, has_changed: bool = False
+) -> tuple[str, HTTPStatus]:
+    names = {group["id"]: group["name"] for group in list_groups(connection)}
+    page = render_template(
+        "group_deletion.html",
+        group_id=group_id,
+        name=names.get(group_id),
+        has_measures=any(
+            measure["group_id"] == group_id for measure in list_measures(connection)
+        ),
+        has_changed=has_changed,
+    )
+    return page, HTTPStatus.OK if group_id in names else HTTPStatus.NOT_FOUND
+
+
+def show_group_deletion(database_path: Path, group_id: int) -> tuple[str, HTTPStatus]:
+    with closing(connect(database_path)) as connection:
+        return render_group_deletion(connection, group_id)
+
+
+def submit_group_deletion(
+    database_path: Path, group_id: int
+) -> Response | tuple[str, HTTPStatus]:
+    shown_name = request.form.get("name", "").replace("\r\n", "\n")
+    with closing(connect(database_path)) as connection:
+        names = {group["id"]: group["name"] for group in list_groups(connection)}
+        if group_id not in names:
+            return render_group_deletion(connection, group_id)
+        if shown_name != names[group_id]:
+            page, _ = render_group_deletion(connection, group_id, has_changed=True)
+            return page, HTTPStatus.CONFLICT
+        try:
+            delete_group(connection, group_id)
+        except GroupNotEmptyError:
+            page, _ = render_group_deletion(connection, group_id)
+            return page, HTTPStatus.CONFLICT
+    url = url_for("show_measures", deleted_group=shown_name)
+    return redirect(url, HTTPStatus.SEE_OTHER)
 
 
 def add_missing[Value](
@@ -802,9 +910,31 @@ def create_app(
         methods=["POST"],
     )
     app.add_url_rule(
+        "/measures/<int:measure_id>/deletion",
+        "show_measure_deletion",
+        partial(show_measure_deletion, database_path),
+    )
+    app.add_url_rule(
+        "/measures/<int:measure_id>/deletion",
+        "submit_measure_deletion",
+        partial(submit_measure_deletion, database_path),
+        methods=["POST"],
+    )
+    app.add_url_rule(
         "/measure-groups",
         "submit_group",
         partial(submit_group, database_path),
+        methods=["POST"],
+    )
+    app.add_url_rule(
+        "/measure-groups/<int:group_id>/deletion",
+        "show_group_deletion",
+        partial(show_group_deletion, database_path),
+    )
+    app.add_url_rule(
+        "/measure-groups/<int:group_id>/deletion",
+        "submit_group_deletion",
+        partial(submit_group_deletion, database_path),
         methods=["POST"],
     )
     return app

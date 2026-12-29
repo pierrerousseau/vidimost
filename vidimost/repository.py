@@ -29,6 +29,18 @@ class NameTakenError(Exception):
     """Le nom est déjà pris, là où il doit être unique."""
 
 
+class WeightInUseError(Exception):
+    """La mesure sert de poids à une autre : elle ne peut pas être supprimée."""
+
+
+class GroupNotEmptyError(Exception):
+    """Le groupe contient au moins une mesure : il ne peut pas être supprimé."""
+
+
+class ValuesChangedError(Exception):
+    """La mesure n'a plus le nombre de valeurs que l'utilisateur a accepté d'effacer."""
+
+
 class MeasureGroup(TypedDict):
     id: int
     name: str
@@ -653,6 +665,18 @@ def insert_measure(connection: sqlite3.Connection, measure: NewMeasure) -> None:
     )
 
 
+def delete_blank_entries(connection: sqlite3.Connection, days: Iterable[str]) -> None:
+    """Supprime, parmi ces journées, celles qui n'ont ni valeur ni commentaire."""
+    _ = connection.executemany(
+        """
+        DELETE FROM daily_entry
+        WHERE day = ? AND comment IS NULL
+            AND NOT EXISTS (SELECT 1 FROM daily_value WHERE day = daily_entry.day)
+        """,
+        [(day,) for day in days],
+    )
+
+
 def update_daily_entry(
     connection: sqlite3.Connection, day: date, entry: DailyEntryUpdate
 ) -> None:
@@ -679,14 +703,7 @@ def update_daily_entry(
             [(day_text, measure_id) for measure_id in entry["values"]],
         )
         insert_values(connection, new_values)
-        _ = connection.execute(
-            """
-            DELETE FROM daily_entry
-            WHERE day = ? AND comment IS NULL
-                AND NOT EXISTS (SELECT 1 FROM daily_value WHERE day = daily_entry.day)
-            """,
-            (day_text,),
-        )
+        delete_blank_entries(connection, [day_text])
 
 
 def place_missing_last(received: Collection[int], saved: Iterable[int]) -> list[int]:
@@ -863,3 +880,39 @@ def create_measure(connection: sqlite3.Connection, measure: NewMeasure) -> None:
         if error.sqlite_errorname != "SQLITE_CONSTRAINT_UNIQUE":
             raise
         raise NameTakenError(measure["name"]) from error
+
+
+def delete_group(connection: sqlite3.Connection, group_id: int) -> None:
+    """La base refuse elle-même un groupe qui vient de recevoir une mesure."""
+    try:
+        with connection:
+            _ = connection.execute(
+                "DELETE FROM measure_group WHERE id = ?", (group_id,)
+            )
+    except sqlite3.IntegrityError as error:
+        if error.sqlite_errorname != "SQLITE_CONSTRAINT_FOREIGNKEY":
+            raise
+        raise GroupNotEmptyError(group_id) from error
+
+
+def delete_measure(
+    connection: sqlite3.Connection, measure_id: int, value_count: int
+) -> None:
+    """Efface la mesure, ses valeurs et ses choix, ou rien du tout.
+
+    `value_count` est le nombre de valeurs annoncé dans la confirmation. Le compter
+    ici laisserait effacer des valeurs saisies depuis, sans que personne le sache.
+    """
+    try:
+        with connection:
+            query = "DELETE FROM daily_value WHERE measure_id = ? RETURNING day"
+            rows = cast(list[DayRow], read_rows(connection, query, (measure_id,)))
+            if len(rows) != value_count:
+                raise ValuesChangedError(measure_id)
+            # La base efface aussi les résumés choisis, et refuse d'effacer un poids.
+            _ = connection.execute("DELETE FROM measure WHERE id = ?", (measure_id,))
+            delete_blank_entries(connection, [row["day"] for row in rows])
+    except sqlite3.IntegrityError as error:
+        if error.sqlite_errorname != "SQLITE_CONSTRAINT_FOREIGNKEY":
+            raise
+        raise WeightInUseError(measure_id) from error
