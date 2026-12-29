@@ -1,6 +1,6 @@
 # Spec : Commenter une période
 
-- **Statut :** Implémentée
+- **Statut :** Contrôlée
 - **Issue :** à créer
 - **Mis à jour le :** 2026-12-29
 - **Références :** `EX-09` ([PRD](../prd/produit.md)), [ADR-0005](../adr/0005-ecrire-l-interface-en-html-avec-peu-de-javascript.md), [dictionnaire de données](../datamodel/dd.md) (`commentaire-période`, `type-période`, `début-période`)
