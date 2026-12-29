@@ -1,6 +1,6 @@
 # Spec : Supprimer une mesure ou un groupe
 
-- **Statut :** Implémentée
+- **Statut :** Contrôlée
 - **Issue :** à créer
 - **Mis à jour le :** 2026-12-29
 - **Références :** `EX-01` ([PRD](../prd/produit.md)), [ADR-0005](../adr/0005-ecrire-l-interface-en-html-avec-peu-de-javascript.md), [dictionnaire de données](../datamodel/dd.md) (`nombre-valeurs`)
@@ -31,6 +31,7 @@ Une mesure peut être modifiée ou ne plus être suivie, mais elle reste dans le
 - Si le groupe a reçu une mesure entre-temps, alors il n'est pas supprimé, et un message le dit.
 - Si l'élément est déjà supprimé, alors la page le dit et mène à « Mesures ».
 - Si une page ouverte avant la suppression est enregistrée ensuite, alors ce qui concerne la mesure supprimée est ignoré, et le reste est enregistré.
+- Si cette page est « Choix des résumés » et désigne encore la mesure supprimée comme poids, alors rien n'est enregistré. La page garde la saisie et demande un autre poids, pour ne pas retirer une moyenne pondérée sans le dire.
 
 ## Hors périmètre
 
