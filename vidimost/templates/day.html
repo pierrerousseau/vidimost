@@ -39,11 +39,17 @@
       {% endif %}
       {% endfor %}
       {% endfor %}
-      <p>
-        <label for="comment">Commentaire</label>
-        <textarea id="comment" name="comment" rows="3">
-{{ comment }}</textarea>
-      </p>
+      <fieldset class="comments">
+        <legend>Commentaires</legend>
+        <p id="comments-help">Un commentaire par ligne. Entrée passe à la ligne, Ctrl+Entrée enregistre la journée.</p>
+        {% for category, label in comment_labels.items() %}
+        <p>
+          <label for="{{ category }}-comments">{{ label }}</label>
+          <textarea id="{{ category }}-comments" name="{{ category }}-comments" rows="3" aria-describedby="comments-help">
+{{ comments[category] }}</textarea>
+        </p>
+        {% endfor %}
+      </fieldset>
       <button>Enregistrer</button>
       </form>
       <script src="{{ url_for('static', filename='day.js') }}"></script>

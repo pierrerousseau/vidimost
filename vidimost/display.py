@@ -8,6 +8,7 @@ from typing import Literal
 
 from vidimost.repository import (
     Color,
+    CommentCategory,
     Measure,
     MeasureGroup,
     PeriodType,
@@ -47,6 +48,11 @@ PERIOD_TYPE_LABELS: dict[PeriodType, str] = {
     "week": "Semaines",
     "month": "Mois",
     "year": "Années",
+}
+# Noms affichés des listes de commentaires, dans l'ordre des champs.
+COMMENT_CATEGORY_LABELS: dict[CommentCategory, str] = {
+    "positive": "Positif",
+    "negative": "Négatif",
 }
 # Noms affichés des couleurs. Le blanc n'y est pas, car c'est l'absence de couleur.
 COLOR_LABELS: dict[Color, str] = {

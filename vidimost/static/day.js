@@ -5,12 +5,9 @@ const fields = [...form.querySelectorAll("input, textarea")];
 
 function focusField(field) {
   field.focus();
-  // Comme avec Tab : taper remplace l'ancienne valeur. Le commentaire, lui, se
-  // complète plus souvent qu'il ne se remplace : le curseur va à la fin.
+  // Comme avec Tab : taper remplace l'ancienne valeur.
   if (field.matches("input")) {
     field.select();
-  } else {
-    field.setSelectionRange(field.value.length, field.value.length);
   }
 }
 
@@ -31,6 +28,12 @@ form.addEventListener("keydown", (event) => {
     focusNextField(event.target);
   }
 });
+
+// Des commentaires se complètent plus souvent qu'ils ne se remplacent : le curseur y est
+// à la fin, même si on y arrive avec Tab. Le navigateur le mettrait au début.
+for (const field of form.querySelectorAll("textarea")) {
+  field.setSelectionRange(field.value.length, field.value.length);
+}
 
 // Après un refus, le navigateur place déjà le curseur dans le champ à corriger.
 if (!("unsaved" in form.dataset)) {

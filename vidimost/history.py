@@ -8,7 +8,13 @@ from typing import TypedDict
 
 from vidimost.display import format_number
 from vidimost.errors import SpreadsheetError
-from vidimost.forms import DECIMALS_MAX, check_name, check_number, parse_number
+from vidimost.forms import (
+    DECIMALS_MAX,
+    check_name,
+    check_number,
+    parse_comments,
+    parse_number,
+)
 from vidimost.repository import (
     ImportedMeasure,
     ImportRejection,
@@ -45,7 +51,8 @@ class Column(TypedDict):
 
 class DayHistory(TypedDict):
     measures: list[ImportedMeasure]
-    comments: list[tuple[date, str]]
+    # Aucune liste n'est vide.
+    comments: list[tuple[date, list[str]]]
     rejections: list[ImportRejection]
 
 
@@ -56,7 +63,7 @@ class PeriodHistory(TypedDict):
 
 class History(TypedDict):
     measures: list[ImportedMeasure]
-    day_comments: list[tuple[date, str]]
+    day_comments: list[tuple[date, list[str]]]
     period_comments: list[PeriodComment]
     rejections: list[ImportRejection]
 
@@ -273,6 +280,11 @@ def make_comment_column(sheet_name: str) -> Column:
     return {"group": sheet_name, "name": COMMENT_NAME, "value_type": "text"}
 
 
+def split_comment(text: str) -> list[str]:
+    """Le tableur sépare par des virgules les commentaires d'une même journée."""
+    return parse_comments(text.replace(",", "\n"))
+
+
 def parse_days(sheet: Sheet, today: date) -> DayHistory:
     comment_column = find_comment_column(sheet, DAY_SHEET)
     measure_columns = read_measure_columns(sheet, comment_column)
@@ -287,7 +299,11 @@ def parse_days(sheet: Sheet, today: date) -> DayHistory:
     )
     return {
         "measures": [measure for measure in measures if measure is not None],
-        "comments": contents[comment_column],
+        "comments": [
+            (day, comments)
+            for day, text in contents[comment_column]
+            if (comments := split_comment(text))
+        ],
         "rejections": rejections,
     }
 

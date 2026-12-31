@@ -31,11 +31,11 @@ def read_rows(connection: sqlite3.Connection, query: str) -> list[object]:
 
 
 def read_schema(connection: sqlite3.Connection) -> list[tuple[str, str]]:
-    """Ignore les espaces : une colonne ajoutée est écrite à la suite de la dernière."""
+    """Ignore les espaces, que SQLite change en ajoutant ou en retirant une colonne."""
     query = "SELECT name, sql FROM sqlite_schema ORDER BY name"
     rows = cast(list[tuple[str, str | None]], read_rows(connection, query))
     # Un index créé par SQLite pour une contrainte n'a pas de texte.
-    return [(name, " ".join((sql or "").split())) for name, sql in rows]
+    return [(name, "".join((sql or "").split())) for name, sql in rows]
 
 
 def read_mode(path: Path) -> int:
@@ -77,7 +77,7 @@ def test_create_database_marks_file_and_keeps_it_private(tmp_path: Path) -> None
     assert read_mode(path) == 0o600
     with closing(sqlite3.connect(path)) as connection:
         assert read_rows(connection, "PRAGMA application_id") == [(0x56494449,)]
-        assert read_rows(connection, "PRAGMA user_version") == [(3,)]
+        assert read_rows(connection, "PRAGMA user_version") == [(4,)]
 
 
 @pytest.fixture
@@ -210,7 +210,7 @@ def test_copy_database_keeps_everything_and_stays_private(filled_path: Path) -> 
     # Contrôle la marque et le numéro de version, absents de `dump`.
     check_database(copy_path)
     with closing(connect(copy_path)) as connection:
-        assert read_version(connection) == 3
+        assert read_version(connection) == 4
     assert read_mode(copy_path) == 0o600
     assert filled_path.read_bytes() == before
 
@@ -478,9 +478,10 @@ INSERT INTO measure (id, group_id, name, position, value_type, unit, decimals)
 INSERT INTO measure (id, group_id, name, position, value_type)
     VALUES (2, 1, 'ciel', 2, 'text');
 INSERT INTO measure_summary VALUES (1, 'number', 'mean');
-INSERT INTO daily_entry VALUES ('2026-01-05', 'orage');
+INSERT INTO daily_entry VALUES ('2026-01-05', 'orage'), ('2026-01-06', NULL);
 INSERT INTO daily_value VALUES (1, 'number', '2026-01-05', 12.5, NULL);
 INSERT INTO daily_value VALUES (2, 'text', '2026-01-05', NULL, 'gris');
+INSERT INTO daily_value VALUES (1, 'number', '2026-01-06', 0, NULL);
 INSERT INTO period_comment VALUES ('week', '2026-01-05', 'semaine humide');
 """
 MEASURE_COLUMNS = (
@@ -489,9 +490,10 @@ MEASURE_COLUMNS = (
 
 
 def read_first_version_rows(connection: sqlite3.Connection) -> list[list[object]]:
-    tables = "measure_group measure_summary daily_entry daily_value period_comment"
+    tables = "measure_group measure_summary daily_value period_comment"
     return [
         read_rows(connection, f"SELECT {MEASURE_COLUMNS} FROM measure"),
+        read_rows(connection, "SELECT day FROM daily_entry"),
         *(read_rows(connection, f"SELECT * FROM {table}") for table in tables.split()),
     ]
 
@@ -557,12 +559,52 @@ def test_second_version_keeps_its_colors_and_accepts_gray(
         FROM measure ORDER BY id
     """
     with closing(sqlite3.connect(path)) as connection:
-        assert read_version(connection) == 3
+        assert read_version(connection) == 4
         assert read_rows(connection, query) == [
             ("red", None, "blue", -1.5),
             (None, None, None, None),
         ]
         _ = connection.execute("UPDATE measure SET middle_color = 'gray' WHERE id = 1")
+
+
+def test_third_version_has_its_day_comments_split_as_positive_ones(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    path = tmp_path / "essai.db"
+    create_old_database(path, 3, monkeypatch)
+    comments = {
+        "2026-01-05": "Lyon, genou",
+        "2026-01-06": " , ,",
+        "2026-01-07": " c\r\nb\n\na;d , b,c",
+        "2026-01-08": None,
+        "2026-01-09": ",",
+    }
+    with closing(connect(path)) as connection, connection:
+        _ = connection.executemany(
+            "INSERT INTO daily_entry VALUES (?, ?)", comments.items()
+        )
+        _ = connection.executescript(
+            """
+            INSERT INTO measure_group VALUES (1, 'Météo', 1);
+            INSERT INTO measure (id, group_id, name, position, value_type, decimals)
+                VALUES (1, 1, 'pluie', 1, 'number', 1);
+            INSERT INTO daily_value VALUES (1, 'number', '2026-01-08', 1, NULL);
+            INSERT INTO daily_value VALUES (1, 'number', '2026-01-09', 0, NULL);
+            """
+        )
+    assert update_database(path, TODAY) is not None
+    query = "SELECT * FROM daily_comment ORDER BY day, position"
+    with closing(sqlite3.connect(path)) as connection:
+        assert read_rows(connection, query) == [
+            ("2026-01-05", "positive", "Lyon", 1),
+            ("2026-01-05", "positive", "genou", 2),
+            ("2026-01-07", "positive", "c", 1),
+            ("2026-01-07", "positive", "b", 2),
+            ("2026-01-07", "positive", "a;d", 3),
+        ]
+        # Le 6 n'avait que des virgules, sans aucune valeur.
+        days = read_rows(connection, "SELECT day FROM daily_entry ORDER BY day")
+        assert days == [(day,) for day in comments if day != "2026-01-06"]
 
 
 def insert_measure(connection: sqlite3.Connection, settings: dict[str, object]) -> None:

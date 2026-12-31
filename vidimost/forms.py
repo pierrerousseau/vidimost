@@ -11,6 +11,7 @@ from vidimost.display import (
     COLOR_LABELS,
     COLOR_POSITION_LABELS,
     COLOR_THRESHOLDS,
+    COMMENT_CATEGORY_LABELS,
     SUMMARY_TYPE_LABELS,
     format_number,
     label_measures,
@@ -18,6 +19,7 @@ from vidimost.display import (
 from vidimost.repository import (
     Color,
     ColorChoice,
+    CommentCategory,
     DailyEntryUpdate,
     Measure,
     MeasureGroup,
@@ -61,7 +63,8 @@ class DayInput(TypedDict):
 
     # Par identifiant de mesure, seulement pour les champs reçus.
     values: dict[int, str]
-    comment: str
+    # Un commentaire par ligne.
+    comments: dict[CommentCategory, str]
 
 
 class SummaryInput(TypedDict):
@@ -358,10 +361,17 @@ def parse_settings_inputs(
 
 
 def read_day_input(fields: Mapping[str, str], measures: Sequence[Measure]) -> DayInput:
+    """Refuse une demande sans les champs de commentaires, au lieu de tout effacer.
+
+    Une page ouverte avant la mise à jour de Vidimost n'a que l'ancien champ.
+    """
     names = {measure["id"]: f"measure-{measure['id']}" for measure in measures}
     return {
         "values": {id: fields[name] for id, name in names.items() if name in fields},
-        "comment": fields.get("comment", ""),
+        "comments": {
+            category: fields[f"{category}-comments"]
+            for category in COMMENT_CATEGORY_LABELS
+        },
     }
 
 
@@ -396,6 +406,13 @@ def parse_comment(text: str) -> str | None:
     return text.replace("\r\n", "\n").strip() or None
 
 
+def parse_comments(text: str) -> list[str]:
+    """Rend un commentaire par ligne, sans ligne vide ni doublon."""
+    lines = map(str.strip, text.splitlines())
+    # Un dictionnaire garde l'ordre de saisie, et chaque commentaire une seule fois.
+    return list(dict.fromkeys(filter(None, lines)))
+
+
 def parse_day_input(
     day_input: DayInput, measures: Sequence[Measure]
 ) -> DailyEntryUpdate:
@@ -409,7 +426,10 @@ def parse_day_input(
             id: (parse_number(text) if id in number_ids else text) if text else None
             for id, text in texts.items()
         },
-        "comment": parse_comment(day_input["comment"]),
+        "comments": {
+            category: parse_comments(text)
+            for category, text in day_input["comments"].items()
+        },
     }
 
 

@@ -33,6 +33,7 @@ from vidimost.display import (
     COLOR_LABELS,
     COLOR_POSITION_LABELS,
     COLOR_THRESHOLDS,
+    COMMENT_CATEGORY_LABELS,
     PERIOD_TYPE_LABELS,
     RESULT_LABELS,
     SUMMARY_TYPE_LABELS,
@@ -795,7 +796,10 @@ def render_day(
     errors: Mapping[int, str] | None = None,
 ) -> str:
     entry = read_daily_entry(connection, day)
-    values, comment = format_values(entry["values"]), entry["comment"] or ""
+    values = format_values(entry["values"])
+    comments = {
+        category: "\n".join(texts) for category, texts in entry["comments"].items()
+    }
     shown_ids = {measure["id"] for measure in list_tracked_measures(connection)}
     if day_input is not None:
         # Une mesure qui n'est plus suivie depuis l'ouverture du formulaire garde
@@ -803,7 +807,7 @@ def render_day(
         shown_ids |= day_input["values"].keys()
         # Une mesure créée depuis l'ouverture du formulaire garde sa valeur
         # enregistrée : un champ vide l'effacerait à l'envoi suivant.
-        values, comment = values | day_input["values"], day_input["comment"]
+        values, comments = values | day_input["values"], day_input["comments"]
     return render_template(
         "day.html",
         day=day,
@@ -818,7 +822,8 @@ def render_day(
             if measure["id"] in shown_ids
         ],
         values=values,
-        comment=comment,
+        comment_labels=COMMENT_CATEGORY_LABELS,
+        comments=comments,
         errors=errors or {},
         # Ajouté à l'adresse par `submit_day`.
         is_saved="saved" in request.args,

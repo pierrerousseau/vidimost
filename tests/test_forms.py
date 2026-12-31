@@ -188,6 +188,7 @@ def make_measure(id: int, name: str, value_type: ValueType) -> Measure:
 
 
 MEASURES = [make_measure(1, "température", "number"), make_measure(2, "ciel", "text")]
+NO_COMMENTS = {"positive-comments": "", "negative-comments": ""}
 
 
 @pytest.mark.parametrize(
@@ -205,13 +206,13 @@ MEASURES = [make_measure(1, "température", "number"), make_measure(2, "ciel", "
     ],
 )
 def test_number_is_accepted(text: str, expected: float | None) -> None:
-    day_input = read_day_input({"measure-1": text}, MEASURES)
+    day_input = read_day_input({"measure-1": text, **NO_COMMENTS}, MEASURES)
     assert check_day_input(day_input, MEASURES) == {}
     assert parse_day_input(day_input, MEASURES)["values"] == {1: expected}
 
 
 def test_minus_zero_becomes_zero() -> None:
-    day_input = read_day_input({"measure-1": "-0"}, MEASURES)
+    day_input = read_day_input({"measure-1": "-0", **NO_COMMENTS}, MEASURES)
     assert str(parse_day_input(day_input, MEASURES)["values"][1]) == "0.0"
 
 
@@ -223,34 +224,52 @@ def test_minus_zero_becomes_zero() -> None:
     ],
 )
 def test_badly_written_number_is_refused(text: str) -> None:
-    day_input = read_day_input({"measure-1": text}, MEASURES)
+    day_input = read_day_input({"measure-1": text, **NO_COMMENTS}, MEASURES)
     assert check_day_input(day_input, MEASURES) == {
         1: f"« température » attend un nombre, comme 12,5 ou -3, et non « {text} »."
     }
 
 
 def test_number_with_more_than_15_digits_is_refused() -> None:
-    day_input = read_day_input({"measure-1": "-1234567890,123456"}, MEASURES)
+    day_input = read_day_input(
+        {"measure-1": "-1234567890,123456", **NO_COMMENTS}, MEASURES
+    )
     assert check_day_input(day_input, MEASURES) == {
         1: "« température » dépasse 15 chiffres."
     }
 
 
 def test_texts_are_trimmed_and_blank_ones_are_absent() -> None:
-    fields = {"measure-2": " 12;5 ", "comment": "  un\r\ndeux \r\n"}
+    comments = {"positive-comments": "  un\r\n\r\ndeux, trois \r\nun"}
+    fields = {"measure-2": " 12;5 ", **NO_COMMENTS, **comments}
     day_input = read_day_input(fields, MEASURES)
     assert check_day_input(day_input, MEASURES) == {}
     assert parse_day_input(day_input, MEASURES) == {
         "values": {2: "12;5"},
-        "comment": "un\ndeux",
+        # Une ligne répétée ne compte qu'une fois, et une virgule fait partie du texte.
+        "comments": {"positive": ["un", "deux, trois"], "negative": []},
     }
-    blank = read_day_input({"measure-2": " ", "comment": "\r\n"}, MEASURES)
-    assert parse_day_input(blank, MEASURES) == {"values": {2: None}, "comment": None}
+    fields = {"measure-2": " ", **NO_COMMENTS, "negative-comments": " \r\n"}
+    blank = read_day_input(fields, MEASURES)
+    assert parse_day_input(blank, MEASURES) == {
+        "values": {2: None},
+        "comments": {"positive": [], "negative": []},
+    }
 
 
 def test_read_day_input_ignores_unknown_measures() -> None:
-    fields = {"measure-1": "1", "measure-99": "2", "autre": "3"}
-    assert read_day_input(fields, MEASURES) == {"values": {1: "1"}, "comment": ""}
+    fields = {"measure-1": "1", "measure-99": "2", "autre": "3", **NO_COMMENTS}
+    assert read_day_input(fields, MEASURES) == {
+        "values": {1: "1"},
+        "comments": {"positive": "", "negative": ""},
+    }
+
+
+@pytest.mark.parametrize("missing", ["positive-comments", "negative-comments"])
+def test_read_day_input_needs_both_comment_fields(missing: str) -> None:
+    fields = {name: text for name, text in NO_COMMENTS.items() if name != missing}
+    with pytest.raises(KeyError):
+        _ = read_day_input(fields, MEASURES)
 
 
 def test_summary_inputs_become_choices() -> None:

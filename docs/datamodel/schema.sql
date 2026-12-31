@@ -60,9 +60,19 @@ CREATE TABLE measure_summary (
 ) STRICT, WITHOUT ROWID;
 
 CREATE TABLE daily_entry (
-    day      TEXT NOT NULL PRIMARY KEY CHECK (day IS date(day)),
-    comment  TEXT CHECK (comment <> '')
+    day  TEXT NOT NULL PRIMARY KEY CHECK (day IS date(day))
 ) STRICT;
+
+CREATE TABLE daily_comment (
+    day       TEXT    NOT NULL REFERENCES daily_entry (day),
+    category  TEXT    NOT NULL CHECK (category IN ('positive', 'negative')),
+    comment   TEXT    NOT NULL CHECK (
+        comment <> '' AND instr(comment, char(10)) = 0 AND instr(comment, char(13)) = 0
+    ),
+    position  INTEGER NOT NULL CHECK (position > 0),
+    PRIMARY KEY (day, category, comment),
+    UNIQUE (day, category, position)
+) STRICT, WITHOUT ROWID;
 
 CREATE TABLE daily_value (
     measure_id    INTEGER NOT NULL,

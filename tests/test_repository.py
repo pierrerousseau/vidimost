@@ -10,7 +10,9 @@ import pytest
 from vidimost.database import connect
 from vidimost.repository import (
     ColorChoice,
+    CommentCategory,
     DailyEntryUpdate,
+    DayComments,
     GroupNotEmptyError,
     MeasureSettings,
     NameTakenError,
@@ -28,6 +30,7 @@ from vidimost.repository import (
     list_change_ranges,
     list_color_choices,
     list_colored_values,
+    list_day_comments,
     list_groups,
     list_measures,
     list_number_values,
@@ -45,6 +48,8 @@ from vidimost.repository import (
     update_period_comment,
     update_summary_choices,
 )
+
+NO_COMMENTS: DayComments = {"positive": [], "negative": []}
 
 
 def test_list_groups_follows_position(database_path: Path) -> None:
@@ -170,8 +175,12 @@ def filled_connection(connection: sqlite3.Connection) -> sqlite3.Connection:
             (1, 1, 'température', 2, 1, 'number', 1),
             (2, 1, 'ciel', 1, 1, 'text', NULL),
             (3, 1, 'pluie', 3, 0, 'number', 1);
-        INSERT INTO daily_entry (day, comment)
-        VALUES ('2026-03-14', 'jour de marche'), ('2026-03-15', NULL);
+        INSERT INTO daily_entry (day) VALUES ('2026-03-14'), ('2026-03-15');
+        INSERT INTO daily_comment (day, category, comment, position)
+        VALUES
+            ('2026-03-14', 'positive', 'soleil', 2),
+            ('2026-03-14', 'positive', 'marche', 1),
+            ('2026-03-14', 'negative', 'soleil', 1);
         INSERT INTO daily_value (measure_id, value_type, day, number_value, text_value)
         VALUES
             (1, 'number', '2026-03-14', 0, NULL),
@@ -189,12 +198,12 @@ def test_list_tracked_measures_follows_position(
     assert names == ["ciel", "température"]
 
 
-def test_read_daily_entry_keeps_types_and_zero(
+def test_read_daily_entry_keeps_types_zero_and_comment_order(
     filled_connection: sqlite3.Connection,
 ) -> None:
     assert read_daily_entry(filled_connection, date(2026, 3, 14)) == {
         "values": {1: 0.0, 2: "12"},
-        "comment": "jour de marche",
+        "comments": {"positive": ["marche", "soleil"], "negative": ["soleil"]},
     }
 
 
@@ -203,11 +212,11 @@ def test_read_daily_entry_without_comment_or_without_entry(
 ) -> None:
     assert read_daily_entry(filled_connection, date(2026, 3, 15)) == {
         "values": {1: 7.5},
-        "comment": None,
+        "comments": NO_COMMENTS,
     }
     assert read_daily_entry(filled_connection, date(2026, 3, 16)) == {
         "values": {},
-        "comment": None,
+        "comments": NO_COMMENTS,
     }
 
 
@@ -220,12 +229,13 @@ def test_update_daily_entry_creates_the_day(
     filled_connection: sqlite3.Connection,
 ) -> None:
     day = date(2026, 3, 16)
+    comments: DayComments = {"positive": ["repos", "mer"], "negative": ["pluie"]}
     update_daily_entry(
-        filled_connection, day, {"values": {1: 0.0, 2: None}, "comment": "repos"}
+        filled_connection, day, {"values": {1: 0.0, 2: None}, "comments": comments}
     )
     assert read_daily_entry(filled_connection, day) == {
         "values": {1: 0.0},
-        "comment": "repos",
+        "comments": comments,
     }
 
 
@@ -235,11 +245,11 @@ def test_update_daily_entry_corrects_and_erases(
     day, other_day = date(2026, 3, 14), date(2026, 3, 15)
     other_entry = read_daily_entry(filled_connection, other_day)
     update_daily_entry(
-        filled_connection, day, {"values": {1: -2.5, 2: None}, "comment": None}
+        filled_connection, day, {"values": {1: -2.5, 2: None}, "comments": NO_COMMENTS}
     )
     assert read_daily_entry(filled_connection, day) == {
         "values": {1: -2.5},
-        "comment": None,
+        "comments": NO_COMMENTS,
     }
     assert read_daily_entry(filled_connection, other_day) == other_entry
 
@@ -248,21 +258,67 @@ def test_update_daily_entry_removes_an_emptied_day(
     filled_connection: sqlite3.Connection,
 ) -> None:
     before = count_entries(filled_connection)
-    empty: DailyEntryUpdate = {"values": {1: None, 2: None}, "comment": None}
+    empty: DailyEntryUpdate = {"values": {1: None, 2: None}, "comments": NO_COMMENTS}
     update_daily_entry(filled_connection, date(2026, 3, 14), empty)
     assert count_entries(filled_connection) == before - 1
     update_daily_entry(filled_connection, date(2026, 3, 16), empty)
     assert count_entries(filled_connection) == before - 1
 
 
+@pytest.mark.parametrize("category", ["positive", "negative"])
+def test_update_daily_entry_keeps_a_day_with_a_single_comment(
+    filled_connection: sqlite3.Connection, category: CommentCategory
+) -> None:
+    day = date(2026, 3, 14)
+    comments: DayComments = {**NO_COMMENTS, category: ["repos"]}
+    entry: DailyEntryUpdate = {"values": {1: None, 2: None}, "comments": comments}
+    update_daily_entry(filled_connection, day, entry)
+    assert read_daily_entry(filled_connection, day) == {
+        "values": {},
+        "comments": comments,
+    }
+
+
+def test_update_daily_entry_changes_the_list_of_a_comment(
+    filled_connection: sqlite3.Connection,
+) -> None:
+    day = date(2026, 3, 14)
+    comments: DayComments = {"positive": ["soleil"], "negative": ["soleil", "marche"]}
+    update_daily_entry(filled_connection, day, {"values": {}, "comments": comments})
+    assert list_day_comments(filled_connection) == {day: comments}
+
+
+@pytest.mark.parametrize(
+    ("category", "comment", "position"),
+    [
+        *[("positive", "marche", 9), ("positive", "autre", 1), ("neutral", "autre", 9)],
+        *[("positive", "", 9), ("positive", "a\nb", 9), ("positive", "a\rb", 9)],
+        ("positive", "autre", 0),
+    ],
+)
+def test_day_comment_refuses_what_the_model_forbids(
+    filled_connection: sqlite3.Connection, category: str, comment: str, position: int
+) -> None:
+    with pytest.raises(sqlite3.IntegrityError):
+        _ = filled_connection.execute(
+            """
+            INSERT INTO daily_comment (day, category, comment, position)
+            VALUES ('2026-03-14', ?, ?, ?)
+            """,
+            (category, comment, position),
+        )
+
+
 def test_update_daily_entry_keeps_values_it_does_not_mention(
     filled_connection: sqlite3.Connection,
 ) -> None:
     day = date(2026, 3, 14)
-    update_daily_entry(filled_connection, day, {"values": {1: None}, "comment": None})
+    update_daily_entry(
+        filled_connection, day, {"values": {1: None}, "comments": NO_COMMENTS}
+    )
     assert read_daily_entry(filled_connection, day) == {
         "values": {2: "12"},
-        "comment": None,
+        "comments": NO_COMMENTS,
     }
 
 
@@ -274,7 +330,12 @@ def test_update_daily_entry_saves_all_or_nothing(
     # La mesure 2 attend un texte : la base refuse le nombre.
     with pytest.raises(sqlite3.IntegrityError):
         update_daily_entry(
-            filled_connection, day, {"values": {1: 5.0, 2: 5.0}, "comment": "autre"}
+            filled_connection,
+            day,
+            {
+                "values": {1: 5.0, 2: 5.0},
+                "comments": {"positive": ["autre"], "negative": []},
+            },
         )
     assert read_daily_entry(filled_connection, day) == before
 
@@ -722,10 +783,12 @@ def history_connection(connection: sqlite3.Connection) -> sqlite3.Connection:
             (1, 1, 'score', 1, 1, 'number', 1),
             (2, 1, 'lieu', 2, 1, 'text', NULL),
             (3, 1, 'essais', 3, 0, 'number', 0);
-        INSERT INTO daily_entry (day, comment)
+        INSERT INTO daily_entry (day)
         VALUES
-            ('2024-12-29', NULL), ('2024-12-30', NULL), ('2024-12-31', NULL),
-            ('2025-01-05', NULL), ('2025-02-10', 'sans valeur');
+            ('2024-12-29'), ('2024-12-30'), ('2024-12-31'),
+            ('2025-01-05'), ('2025-02-10');
+        INSERT INTO daily_comment (day, category, comment, position)
+        VALUES ('2025-02-10', 'negative', 'sans valeur', 1);
         INSERT INTO daily_value (measure_id, value_type, day, number_value, text_value)
         VALUES
             (1, 'number', '2024-12-29', 7, NULL),
@@ -781,7 +844,8 @@ def test_year_values_include_both_ends_of_the_year(
 ) -> None:
     days = [date(2025, 12, 31), date(2025, 1, 1)]
     for day in [date(2026, 1, 1), *days, date(2024, 12, 31)]:
-        update_daily_entry(connection, day, {"values": {}, "comment": "repos"})
+        comments: DayComments = {"positive": ["repos"], "negative": []}
+        update_daily_entry(connection, day, {"values": {}, "comments": comments})
     assert list(list_year_values(connection, 2025)) == days
 
 
@@ -841,7 +905,7 @@ def read_weighted_mean(
     for index, (value, weight) in enumerate(pairs):
         day = monday + timedelta(days=index)
         values: dict[int, float | str | None] = {1: value, 3: weight}
-        update_daily_entry(connection, day, {"values": values, "comment": None})
+        update_daily_entry(connection, day, {"values": values, "comments": NO_COMMENTS})
     return list_period_results(connection, "week")[monday, 1]["weighted_mean"]
 
 
@@ -874,7 +938,7 @@ def test_change_starts_from_the_last_known_value(
         update_daily_entry(
             history_connection,
             date(2026, 3, day),
-            {"values": {1: value}, "comment": None},
+            {"values": {1: value}, "comments": NO_COMMENTS},
         )
     # La dernière valeur connue est le 4 du 5 janvier 2025.
     start_days: dict[PeriodType, date] = {
@@ -902,7 +966,7 @@ def test_change_range_covers_every_period_type(
         *[(date(2025, 4, 30), 20.1), (date(2025, 5, 2), 5), (date(2026, 1, 1), 90)],
     ]:
         update_daily_entry(
-            history_connection, day, {"values": {1: value}, "comment": None}
+            history_connection, day, {"values": {1: value}, "comments": NO_COMMENTS}
         )
     choose_change(history_connection, 1)
     period_types: list[PeriodType] = ["week", "month", "year"]
@@ -952,7 +1016,7 @@ def test_change_is_not_blurred_by_binary_rounding(
         update_daily_entry(
             history_connection,
             date(2026, 3, day),
-            {"values": {1: value}, "comment": None},
+            {"values": {1: value}, "comments": NO_COMMENTS},
         )
     results = list_period_results(history_connection, "week")
     assert results[date(2026, 3, 9), 1]["change"] == -7.85
@@ -966,7 +1030,7 @@ def test_mean_close_to_zero_is_not_blurred_by_binary_rounding(
         update_daily_entry(
             history_connection,
             date(2026, 3, day),
-            {"values": {1: value}, "comment": None},
+            {"values": {1: value}, "comments": NO_COMMENTS},
         )
     results = list_period_results(history_connection, "week")
     assert results[date(2026, 3, 9), 1]["mean"] == 0.05
@@ -974,10 +1038,9 @@ def test_mean_close_to_zero_is_not_blurred_by_binary_rounding(
 
 def read_everything(connection: sqlite3.Connection) -> list[list[tuple[object, ...]]]:
     tables = ("measure_group", "measure", "measure_summary")
-    tables += ("daily_entry", "daily_value", "period_comment")
+    tables += ("daily_entry", "daily_comment", "daily_value", "period_comment")
     return [
-        read_table(connection, f"SELECT * FROM {table} ORDER BY 1, 2")
-        for table in tables
+        read_table(connection, f"SELECT * FROM {table} ORDER BY 1") for table in tables
     ]
 
 
@@ -986,8 +1049,10 @@ def test_delete_measure_erases_it_with_its_values(
 ) -> None:
     _ = settings_connection.executescript(
         """
-        INSERT INTO daily_entry (day, comment)
-        VALUES ('2026-03-15', NULL), ('2026-03-16', 'repos'), ('2026-03-17', NULL);
+        INSERT INTO daily_entry (day)
+        VALUES ('2026-03-15'), ('2026-03-16'), ('2026-03-17');
+        INSERT INTO daily_comment (day, category, comment, position)
+        VALUES ('2026-03-16', 'negative', 'repos', 1);
         INSERT INTO daily_value (measure_id, value_type, day, number_value)
         VALUES
             (11, 'number', '2026-03-14', 1), (11, 'number', '2026-03-15', 2),
@@ -1002,7 +1067,7 @@ def test_delete_measure_erases_it_with_its_values(
     # Le 15 n'avait que cette mesure. Le 16 aussi, mais il a un commentaire.
     query = "SELECT * FROM daily_entry ORDER BY day"
     assert read_table(settings_connection, query) == [
-        *[("2026-03-14", None), ("2026-03-16", "repos"), ("2026-03-17", None)]
+        *[("2026-03-14",), ("2026-03-16",), ("2026-03-17",)]
     ]
     query = "SELECT measure_id, day FROM daily_value ORDER BY measure_id"
     assert read_table(settings_connection, query) == [

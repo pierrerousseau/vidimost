@@ -80,6 +80,12 @@ def submit(client: FlaskClient, url: str, **fields: str) -> TestResponse:
     return client.post(url, data=fields, headers=headers)
 
 
+def submit_day(client: FlaskClient, day: str, **fields: str) -> TestResponse:
+    """Envoie aussi les champs de commentaires, vides sauf s'ils sont donnés."""
+    comments = {"positive-comments": "", "negative-comments": ""}
+    return submit(client, f"/days/{day}", **comments | fields)
+
+
 def test_measures_says_there_is_no_group(client: FlaskClient) -> None:
     response = client.get("/measures")
     assert response.status_code == 200
@@ -160,8 +166,9 @@ def test_pages_have_the_menu_and_highlight_their_entry(
 
 
 def test_refused_forms_keep_the_menu(filled_client: FlaskClient) -> None:
+    comments = {"positive-comments": "", "negative-comments": ""}
     refusals: list[tuple[str, str, dict[str, str]]] = [
-        ("/days/2026-03-14", "Journée", {"measure-1": "12;5"}),
+        ("/days/2026-03-14", "Journée", {"measure-1": "12;5", **comments}),
         ("/measure-groups", "Mesures", {"name": ""}),
         ("/summary-choices", "Mesures", {"weight-1": "2"}),
         ("/import", "Importer", {}),
@@ -324,7 +331,12 @@ def day_client(filled_client: FlaskClient, database_path: Path) -> FlaskClient:
             INSERT INTO measure
                 (id, group_id, name, position, is_tracked, value_type, decimals)
             VALUES (9, 1, 'pluie', 3, 0, 'number', 1);
-            INSERT INTO daily_entry VALUES ('2026-03-14', 'jour <de> marche');
+            INSERT INTO daily_entry (day) VALUES ('2026-03-14');
+            INSERT INTO daily_comment (day, category, comment, position)
+            VALUES
+                ('2026-03-14', 'positive', 'jour <de> marche', 1),
+                ('2026-03-14', 'positive', 'soleil', 2),
+                ('2026-03-14', 'negative', 'genou', 1);
             INSERT INTO daily_value
                 (measure_id, value_type, day, number_value, text_value)
             VALUES
@@ -342,6 +354,16 @@ def read_fields(html: str) -> list[tuple[str, str]]:
         r'<label for="measure-\d+">(.*?)</label>\s*<input [^>]*value="(.*?)"', html
     )
     return fields
+
+
+def read_comments(html: str) -> list[tuple[str, str]]:
+    """Rend le libellé et le contenu de chaque champ de commentaires."""
+    fields: list[tuple[str, str]] = re.findall(
+        r'<label for="\w+-comments">(.*?)</label>\s*<textarea [^>]*>\n(.*?)</textarea>',
+        html,
+        re.DOTALL,
+    )
+    return [(label, unescape(text)) for label, text in fields]
 
 
 def test_root_and_menu_lead_to_today(client: FlaskClient) -> None:
@@ -384,13 +406,19 @@ def test_day_shows_tracked_measures_in_order_with_values(
         ("température (°C)", "12,55"),
         ("ciel", "gris &#34;clair&#34;"),
     ]
-    assert re.findall(r"<legend>(.*?)</legend>", response.text) == ["sport", "météo"]
-    assert "jour &lt;de&gt; marche</textarea>" in response.text
+    assert re.findall(r"<legend>(.*?)</legend>", response.text) == [
+        *("sport", "météo", "Commentaires")
+    ]
+    assert read_comments(response.text) == [
+        ("Positif", "jour <de> marche\nsoleil"),
+        ("Négatif", "genou"),
+    ]
 
 
 def test_day_without_entry_has_empty_fields(day_client: FlaskClient) -> None:
-    fields = read_fields(day_client.get("/days/2020-01-01").text)
-    assert [value for _, value in fields] == ["", "", ""]
+    html = day_client.get("/days/2020-01-01").text
+    fields = [*read_fields(html), *read_comments(html)]
+    assert [value for _, value in fields] == [""] * 5
 
 
 @pytest.mark.parametrize(
@@ -445,18 +473,21 @@ def test_submit_day_saves_then_completes_it(
 ) -> None:
     url = "/days/2026-03-14"
     assert SAVED not in filled_client.get(url).text
-    first = {"measure-1": "12.5", "measure-2": "", "measure-3": "0"}
-    response = submit(filled_client, url, **first, comment="un\r\ndeux")
+    comments = {
+        "positive-comments": " un \r\n\r\ndeux, trois\r\nun",
+        "negative-comments": "un",
+    }
+    first = {"measure-1": "12.5", "measure-2": "", "measure-3": "0", **comments}
+    response = submit(filled_client, url, **first)
     assert (response.status_code, response.location) == (303, f"{url}?saved=1")
     page = filled_client.get(f"{url}?saved=1").text
     assert SAVED in page
-    assert "un\ndeux</textarea>" in page
+    assert read_comments(page) == [("Positif", "un\ndeux, trois"), ("Négatif", "un")]
     assert [value for _, value in read_fields(page)] == ["0", "12,5", ""]
-    second = {"measure-1": "12,5", "measure-2": "gris", "measure-3": "0"}
-    _ = submit(filled_client, url, **second, comment="un\r\ndeux")
+    _ = submit(filled_client, url, **first | {"measure-2": "gris"})
     assert read_entry(database_path, date(2026, 3, 14)) == {
         "values": {1: 12.5, 2: "gris", 3: 0.0},
-        "comment": "un\ndeux",
+        "comments": {"positive": ["un", "deux, trois"], "negative": ["un"]},
     }
 
 
@@ -466,7 +497,8 @@ def test_submit_day_explains_refusal_and_keeps_input(
     day = date(2026, 3, 14)
     before = read_entry(database_path, day)
     fields = {"measure-1": "12;5", "measure-2": " <gris>", "measure-3": "1" * 16}
-    response = submit(day_client, "/days/2026-03-14", **fields, comment="nouveau")
+    comments = {"positive-comments": "\r\nnouveau", "negative-comments": "a\r\n\r\na"}
+    response = submit_day(day_client, "2026-03-14", **fields, **comments)
     assert response.status_code == 422
     assert "Rien n'a été enregistré" in response.text
     assert "« température » attend un nombre" in response.text
@@ -474,14 +506,16 @@ def test_submit_day_explains_refusal_and_keeps_input(
     assert [value for _, value in read_fields(response.text)] == [
         *("1" * 16, "12;5", " &lt;gris&gt;"),
     ]
-    assert "nouveau</textarea>" in response.text
+    assert [text.splitlines() for _, text in read_comments(response.text)] == [
+        *(["", "nouveau"], ["a", "", "a"])
+    ]
     assert read_entry(database_path, day) == before
 
 
 def test_refused_day_shows_saved_value_of_a_field_not_received(
     day_client: FlaskClient,
 ) -> None:
-    response = submit(day_client, "/days/2026-03-14", **{"measure-1": "abc"})
+    response = submit_day(day_client, "2026-03-14", **{"measure-1": "abc"})
     values = [value for _, value in read_fields(response.text)]
     assert values == ["0", "abc", "gris &#34;clair&#34;"]
 
@@ -498,30 +532,60 @@ def test_submit_day_leaves_untracked_measures_alone(
             """
         )
     fields = {"measure-1": "", "measure-2": "", "measure-3": ""}
-    _ = submit(day_client, "/days/2026-03-14", **fields)
-    assert read_entry(database_path, day) == {"values": {9: 4.0}, "comment": None}
+    _ = submit_day(day_client, "2026-03-14", **fields)
+    assert read_entry(database_path, day) == {
+        "values": {9: 4.0},
+        "comments": {"positive": [], "negative": []},
+    }
+
+
+def test_submit_day_changes_only_the_edited_comments(
+    day_client: FlaskClient, database_path: Path
+) -> None:
+    day = date(2026, 3, 14)
+    values = read_entry(database_path, day)["values"]
+    # « soleil » est effacé, et « genou » change de liste.
+    comments = {"positive-comments": "jour <de> marche\r\ngenou"}
+    fields = {"measure-1": "12,55", "measure-2": 'gris "clair"', "measure-3": "0"}
+    assert submit_day(day_client, f"{day}", **fields, **comments).status_code == 303
+    assert read_entry(database_path, day) == {
+        "values": values,
+        "comments": {"positive": ["jour <de> marche", "genou"], "negative": []},
+    }
+
+
+@pytest.mark.parametrize("name", ["comment", "positive-comments", "negative-comments"])
+def test_submit_day_refuses_a_page_without_both_comment_fields(
+    day_client: FlaskClient, database_path: Path, name: str
+) -> None:
+    day = date(2026, 3, 14)
+    before = read_entry(database_path, day)
+    # Sans ce refus, une page ouverte avant la mise à jour effacerait les deux listes.
+    response = submit(day_client, f"/days/{day}", **{"measure-1": "1", name: "vu"})
+    assert response.status_code == 400
+    assert read_entry(database_path, day) == before
 
 
 def test_submit_day_saves_a_measure_untracked_since_the_page_was_opened(
     day_client: FlaskClient, database_path: Path
 ) -> None:
-    url = "/days/2026-03-14"
+    day = "2026-03-14"
     # La mesure 9 n'est plus suivie, mais son champ était encore dans la page.
     fields = {"measure-1": "abc", "measure-9": "5"}
-    response = submit(day_client, url, **fields)
+    response = submit_day(day_client, day, **fields)
     assert response.status_code == 422
     # Sans ce champ, la valeur serait perdue à l'envoi suivant.
     assert read_fields(response.text)[-1] == ("pluie", "5")
-    response = submit(day_client, url, **fields | {"measure-9": "5;"})
+    response = submit_day(day_client, day, **fields | {"measure-9": "5;"})
     assert "« pluie » attend un nombre" in response.text
-    assert submit(day_client, url, **fields | {"measure-1": "7"}).status_code == 303
+    assert submit_day(day_client, day, **fields | {"measure-1": "7"}).status_code == 303
     values = read_entry(database_path, date(2026, 3, 14))["values"]
     assert (values[1], values[9]) == (7.0, 5.0)
-    assert "pluie" not in day_client.get(url).text
+    assert "pluie" not in day_client.get(f"/days/{day}").text
 
 
 def test_day_keeps_each_error_with_its_field(day_client: FlaskClient) -> None:
-    html = submit(day_client, "/days/2026-03-14", **{"measure-1": "12;5"}).text
+    html = submit_day(day_client, "2026-03-14", **{"measure-1": "12;5"}).text
     # Séparés, un champ et son message occuperaient deux cases de la grille.
     refused = next(
         field for field in html.split('<div class="field">') if "aria-invalid" in field
@@ -535,7 +599,7 @@ def test_only_a_refused_day_places_the_cursor_itself(day_client: FlaskClient) ->
     page = day_client.get("/days/2026-03-14").text
     assert "autofocus" not in page
     assert "data-unsaved" not in page
-    page = submit(day_client, "/days/2026-03-14", **{"measure-1": "12;5"}).text
+    page = submit_day(day_client, "2026-03-14", **{"measure-1": "12;5"}).text
     assert re.findall(r'<input id="(.*?)"[^>]* autofocus>', page) == ["measure-1"]
     assert "data-unsaved" in page
 
@@ -544,7 +608,7 @@ def test_only_a_refused_day_places_the_cursor_itself(day_client: FlaskClient) ->
 def test_submit_day_refuses_future_and_impossible_dates(
     day_client: FlaskClient, database_path: Path, day: str
 ) -> None:
-    response = submit(day_client, f"/days/{day}", **{"measure-1": "1"})
+    response = submit_day(day_client, day, **{"measure-1": "1"})
     assert response.status_code == 404
     assert read_entry(database_path, date(2026, 3, 16))["values"] == {}
 
@@ -571,7 +635,8 @@ def test_submit_day_refuses_other_sites(
 def test_only_a_refused_day_is_marked_unsaved(day_client: FlaskClient) -> None:
     url = "/days/2026-03-14"
     assert " data-unsaved>" not in day_client.get(url).text
-    assert " data-unsaved>" in submit(day_client, url, **{"measure-1": "abc"}).text
+    page = submit_day(day_client, "2026-03-14", **{"measure-1": "abc"}).text
+    assert " data-unsaved>" in page
 
 
 def test_day_script_is_served(day_client: FlaskClient) -> None:
@@ -624,16 +689,16 @@ def test_import_saves_the_history_and_counts_it(
     client: FlaskClient, database_path: Path
 ) -> None:
     day = date(2026, 3, 14)
-    response = submit_file(client, make_history_file([day, 12.5, "jour de marche"]))
+    response = submit_file(client, make_history_file([day, 12.5, "Lyon, genou"]))
     assert response.status_code == 200
     assert read_table_cells(response.text) == [
         *("Groupes", "1", "Mesures", "1", "Journées", "1"),
-        *("Valeurs", "1", "Commentaires", "2"),
+        *("Valeurs", "1", "Commentaires", "3"),
     ]
     assert "Rien n'a été écarté." in response.text
     assert read_entry(database_path, day) == {
         "values": {1: 12.5},
-        "comment": "jour de marche",
+        "comments": {"positive": ["Lyon", "genou"], "negative": []},
     }
     # Le tableur contient des données personnelles : il n'en reste aucune copie.
     assert list(database_path.parent.iterdir()) == [database_path]
@@ -1194,9 +1259,10 @@ def results_client(summary_client: FlaskClient, database_path: Path) -> FlaskCli
             """
             INSERT INTO measure_summary (measure_id, summary_type)
             VALUES (3, 'min'), (3, 'change');
-            INSERT INTO daily_entry (day, comment)
-            VALUES
-                ('2024-12-30', NULL), ('2025-01-05', NULL), ('2025-06-10', 'vacances');
+            INSERT INTO daily_entry (day)
+            VALUES ('2024-12-30'), ('2025-01-05'), ('2025-06-10');
+            INSERT INTO daily_comment (day, category, comment, position)
+            VALUES ('2025-06-10', 'positive', 'vacances', 1);
             INSERT INTO daily_value (measure_id, value_type, day, number_value)
             VALUES
                 (3, 'number', '2024-12-30', 1200), (3, 'number', '2025-01-05', 1230),
@@ -1499,12 +1565,13 @@ def test_submit_period_comment_refuses_other_sites(
 
 def test_period_comment_comes_back_with_its_day(results_client: FlaskClient) -> None:
     # La seule journée de cette semaine et de ce mois.
-    day_url, url = "/days/2025-06-10", "/period-comments/week/2025-06-09"
+    day, url = "2025-06-10", "/period-comments/week/2025-06-09"
+    comment = {"positive-comments": "retour"}
     assert submit(results_client, url, comment="canicule").status_code == 303
-    assert submit(results_client, day_url, comment="").status_code == 303
+    assert submit_day(results_client, day).status_code == 303
     assert results_client.get(url).status_code == 404
     assert "canicule" not in results_client.get("/summaries/week/2025").text
-    assert submit(results_client, day_url, comment="retour").status_code == 303
+    assert submit_day(results_client, day, **comment).status_code == 303
     comments = read_period_comments(results_client.get("/summaries/week/2025").text)
     assert comments == {"2025-S24": "canicule", "2025-S01": ""}
 
@@ -1610,7 +1677,7 @@ def test_only_weeks_are_shown_by_year(client: FlaskClient, url: str) -> None:
 
 def test_summaries_follow_corrections_and_choices(results_client: FlaskClient) -> None:
     fields = {"measure-3": "1000", "measure-1": "-3"}
-    assert submit(results_client, "/days/2025-01-05", **fields).status_code == 303
+    assert submit_day(results_client, "2025-01-05", **fields).status_code == 303
     choices = {"weight-3": "", "min-3": "on", "max-3": "on", "weight-1": ""}
     assert submit(results_client, "/summary-choices", **choices).status_code == 303
     rows = read_rows(results_client.get("/summaries/week/2025").text)
@@ -1623,7 +1690,7 @@ def test_summaries_say_what_is_missing(filled_client: FlaskClient) -> None:
     assert '<a href="/summary-choices">Choisissez-en</a>' in html
     assert '<a href="/days">Saisissez-en une</a>' in html
     assert '<a href="/import">importez un tableur</a>' in html
-    day = submit(filled_client, "/days/2026-03-14", **{"measure-1": "5"})
+    day = submit_day(filled_client, "2026-03-14", **{"measure-1": "5"})
     assert day.status_code == 303
     html = filled_client.get("/summaries/week").text
     assert "Aucun résumé n'est choisi." in html
@@ -1662,11 +1729,11 @@ def test_day_values_have_one_column_per_number_measure(
 
 def test_day_values_show_the_latest_year_as_typed(results_client: FlaskClient) -> None:
     # Un commentaire seul : sa journée a une ligne, sans valeur.
-    comment = {"comment": "repos"}
-    assert submit(results_client, "/days/2026-01-01", **comment).status_code == 303
+    comment = {"negative-comments": "repos"}
+    assert submit_day(results_client, "2026-01-01", **comment).status_code == 303
     # « température » n'affiche aucune décimale dans ses résumés.
     fields = {"measure-1": "7,25", "measure-3": "0"}
-    assert submit(results_client, "/days/2026-03-15", **fields).status_code == 303
+    assert submit_day(results_client, "2026-03-15", **fields).status_code == 303
     assert read_rows(results_client.get("/summaries/day").text) == [
         [
             '<a href="/days/2026-03-15">2026-03-15</a> dimanche',
@@ -1679,7 +1746,7 @@ def test_day_values_show_the_latest_year_as_typed(results_client: FlaskClient) -
 
 def test_day_values_follow_corrections(results_client: FlaskClient) -> None:
     fields = {"measure-1": "-3", "measure-3": ""}
-    assert submit(results_client, "/days/2026-03-14", **fields).status_code == 303
+    assert submit_day(results_client, "2026-03-14", **fields).status_code == 303
     html = results_client.get("/summaries/day").text
     assert [row[1:] for row in read_rows(html)] == [["–", "–", "-3", "–"]]
     # Un lecteur d'écran annonce la journée de chaque valeur.
@@ -1742,7 +1809,7 @@ def test_day_values_say_what_is_missing(
         assert '<a href="/import">importez un tableur</a>' in html
         assert "Année affichée" not in html
     with closing(connect(database_path)) as connection:
-        _ = connection.execute("INSERT INTO daily_entry VALUES ('2026-03-14', 'repos')")
+        _ = connection.execute("INSERT INTO daily_entry VALUES ('2026-03-14')")
         connection.commit()
     html = client.get("/summaries/day").text
     assert "Aucune mesure de type nombre n'existe." in html
@@ -1849,7 +1916,7 @@ def test_every_view_follows_the_thresholds(results_client: FlaskClient) -> None:
     assert read_change_shades(results_client) == changes
     # Une valeur exceptionnelle ne change plus la nuance des autres.
     fields = {"measure-3": "900000"}
-    assert submit(results_client, "/days/2026-03-13", **fields).status_code == 303
+    assert submit_day(results_client, "2026-03-13", **fields).status_code == 303
     after = read_view_shades(results_client)
     assert ("900000", "extreme-green shade-20") in after
     assert set(shades) <= set(after)
@@ -1863,7 +1930,7 @@ def test_day_shades_follow_corrections(results_client: FlaskClient) -> None:
     assert read_shades(results_client.get(page).text)[1][0] == before
     # 1230 était la plus grande valeur, et devient la médiane.
     fields = {"measure-3": "1300"}
-    assert submit(results_client, "/days/2026-03-14", **fields).status_code == 303
+    assert submit_day(results_client, "2026-03-14", **fields).status_code == 303
     assert read_shades(results_client.get(page).text)[1][0] == ("1230", "")
 
 
@@ -1936,10 +2003,12 @@ def test_evolution_has_a_point_per_value_and_breaks_on_a_missing_one(
     with closing(connect(database_path)) as connection:
         _ = connection.executescript(
             """
-            INSERT INTO daily_entry (day, comment)
+            INSERT INTO daily_entry (day)
             VALUES
-                ('2025-03-14', NULL), ('2025-03-15', NULL), ('2025-03-16', 'repos'),
-                ('2025-03-17', NULL), ('2025-03-18', NULL);
+                ('2025-03-14'), ('2025-03-15'), ('2025-03-16'), ('2025-03-17'),
+                ('2025-03-18');
+            INSERT INTO daily_comment (day, category, comment, position)
+            VALUES ('2025-03-16', 'negative', 'repos', 1);
             INSERT INTO daily_value (measure_id, value_type, day, number_value)
             VALUES
                 (9, 'number', '2025-03-14', 99), (9, 'number', '2025-03-15', 1),
@@ -2349,7 +2418,9 @@ def test_submit_settings_saves_the_whole_table(
     # Les autres pages suivent.
     day = results_client.get("/days/2025-01-05").text
     assert ("chaleur (K)", "-3") in read_fields(day)
-    assert re.findall(r"<legend>(.*?)</legend>", day) == ["météo", "climat", "jeux"]
+    assert re.findall(r"<legend>(.*?)</legend>", day) == [
+        *("météo", "climat", "jeux", "Commentaires")
+    ]
     week = results_client.get("/summaries/week/2025").text
     assert "<span>chaleur (K)</span>" in week
     assert "-3,00" in read_rows(week)[-1]
@@ -2480,7 +2551,9 @@ def test_submit_settings_saves_the_order_for_every_page(
     ]
     # « pluie », du groupe « météo », n'est plus suivie.
     day = read_page("/days/2025-01-05")
-    assert re.findall(r"<legend>(.*?)</legend>", day) == ["météo", "sport"]
+    assert re.findall(r"<legend>(.*?)</legend>", day) == [
+        *("météo", "sport", "Commentaires")
+    ]
     assert [label for label, _ in read_fields(day)] == [
         *("ciel", "température (°C)", "pluie", "marche")
     ]
@@ -2583,7 +2656,7 @@ def test_untracked_measure_only_leaves_the_day_page(
     assert fields == [field for field in fields_before if field != temperature]
     assert show_other_pages() == pages_before
     # Enregistrer la journée ne touche pas à la valeur de « température ».
-    assert submit(client, day, **{"measure-3": "8"}).status_code == 303
+    assert submit_day(client, "2026-03-14", **{"measure-3": "8"}).status_code == 303
     assert read_entry(database_path, date(2026, 3, 14))["values"][1] == 12.55
     # De nouveau suivie, elle revient à sa place, avec sa valeur.
     assert submit(client, "/measure-settings", **settings).status_code == 303
@@ -2737,7 +2810,7 @@ def test_submit_deletion_asks_again_when_something_changed(
 ) -> None:
     page, fields = "/measures/3/deletion", read_deletion_fields(results_client, 3)
     assert fields == {"label": "sport – <b>pas</b>", "value_count": "3"}
-    response = submit(results_client, "/days/2026-03-13", **{"measure-3": "5"})
+    response = submit_day(results_client, "2026-03-13", **{"measure-3": "5"})
     assert response.status_code == 303
     before = read_measure_table(database_path), read_values(database_path)
     refused = [
@@ -2828,10 +2901,11 @@ def test_day_opened_before_a_deletion_saves_its_other_values(
     fields = read_deletion_fields(results_client, 3)
     assert submit(results_client, "/measures/3/deletion", **fields).status_code == 303
     # La page montrait encore « pas », et l'envoie avec le reste.
-    day = {"measure-3": "8", "measure-10": "4", "measure-1": "11", "comment": "vu"}
-    assert submit(results_client, "/days/2026-03-14", **day).status_code == 303
+    comments = {"positive-comments": "vu"}
+    day = {"measure-3": "8", "measure-10": "4", "measure-1": "11", **comments}
+    assert submit_day(results_client, "2026-03-14", **day).status_code == 303
     entry = read_entry(database_path, date(2026, 3, 14))
-    assert entry["comment"] == "vu"
+    assert entry["comments"]["positive"] == ["vu"]
     assert (entry["values"][1], entry["values"][10]) == (11, 4)
     assert 3 not in entry["values"]
 

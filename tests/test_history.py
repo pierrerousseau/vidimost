@@ -68,7 +68,7 @@ def test_measures_follow_the_sheet_with_their_values_and_comments() -> None:
                 "values": [(date(2026, 3, 13), 0.0)],
             },
         ],
-        "comments": [(date(2026, 3, 13), "jour de marche")],
+        "comments": [(date(2026, 3, 13), ["jour de marche"])],
         "rejections": [],
     }
 
@@ -201,13 +201,28 @@ def test_same_name_is_accepted_in_two_groups() -> None:
     ]
 
 
+@pytest.mark.parametrize(
+    ("text", "comments"),
+    [
+        ("Lyon, genou", [(DAY, ["Lyon", "genou"])]),
+        (" Lyon ,, genou\npluie,Lyon", [(DAY, ["Lyon", "genou", "pluie"])]),
+        (" , ,", []),
+    ],
+)
+def test_day_comment_is_split(
+    text: str, comments: list[tuple[date, list[str]]]
+) -> None:
+    history = parse_rows([DAY, None, None, 1, text])
+    assert (history["comments"], history["rejections"]) == (comments, [])
+
+
 def test_comment_column_can_be_named_with_the_measures() -> None:
     history = parse_rows(
         [DAY, 1, "jour de marche"],
         groups=[None, "sport"],
         names=["jour", "pas", "commentaire"],
     )
-    assert history["comments"] == [(DAY, "jour de marche")]
+    assert history["comments"] == [(DAY, ["jour de marche"])]
     assert [measure["name"] for measure in history["measures"]] == ["pas"]
 
 
@@ -339,7 +354,7 @@ def test_history_gathers_the_three_sheets() -> None:
     )
     history = parse_history(read_sheets(file, ["jours", "semaines", "mois"]), TODAY)
     assert [measure["name"] for measure in history["measures"]] == ["pas"]
-    assert history["day_comments"] == [(DAY, "jour de marche")]
+    assert history["day_comments"] == [(DAY, ["jour de marche"])]
     assert [comment["comment"] for comment in history["period_comments"]] == [
         "vacances",
         "mer",

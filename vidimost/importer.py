@@ -173,17 +173,24 @@ def find_new_values(
 
 
 def find_new_day_comments(
-    connection: sqlite3.Connection, comments: Iterable[tuple[date, str]]
-) -> tuple[dict[date, str], list[ImportRejection]]:
-    additions, conflicts = find_additions(list_day_comments(connection), comments)
+    connection: sqlite3.Connection, comments: Iterable[tuple[date, list[str]]]
+) -> tuple[dict[date, list[str]], list[ImportRejection]]:
+    """N'ajoute rien à une journée déjà commentée : ses listes ont pu être corrigées."""
+    known = {
+        day: [*day_comments["positive"], *day_comments["negative"]]
+        for day, day_comments in list_day_comments(connection).items()
+    }
+    additions, conflicts = find_additions(known, comments)
     return additions, [
-        reject_conflict(
-            format_date(conflict["key"]),
-            f"{DAY_SHEET} / {COMMENT_NAME}",
-            conflict["known"],
-            conflict["imported"],
-        )
+        {
+            "moment": format_date(conflict["key"]),
+            "column": f"{DAY_SHEET} / {COMMENT_NAME}",
+            "content": comment,
+            "reason": "Vidimost garde déjà d'autres commentaires pour cette journée.",
+        }
         for conflict in conflicts
+        for comment in conflict["imported"]
+        if comment not in conflict["known"]
     ]
 
 
@@ -249,7 +256,14 @@ def import_history(connection: sqlite3.Connection, history: History) -> ImportRe
         new_days = sorted(days - list_days(connection))
         insert_days(connection, new_days)
         insert_values(connection, values)
-        insert_day_comments(connection, day_comments)
+        # Le tableur ne dit pas si un commentaire est positif ou négatif.
+        insert_day_comments(
+            connection,
+            {
+                day: {"positive": comments, "negative": []}
+                for day, comments in day_comments.items()
+            },
+        )
         period_comments, period_rejections = find_new_period_comments(
             connection, history["period_comments"]
         )
@@ -259,7 +273,7 @@ def import_history(connection: sqlite3.Connection, history: History) -> ImportRe
         "measures": measure_count,
         "days": len(new_days),
         "values": len(values),
-        "comments": len(day_comments) + len(period_comments),
+        "comments": sum(map(len, day_comments.values())) + len(period_comments),
         "rejections": history["rejections"]
         + value_rejections
         + day_rejections

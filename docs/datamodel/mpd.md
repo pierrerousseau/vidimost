@@ -2,7 +2,7 @@
 
 Statut : validé · Mis à jour le 2026-12-31
 
-S'appuie sur le [MCD](mcd.md) et le [dictionnaire de données](dd.md). Le script est dans [schema.sql](schema.sql), qui ne contient pas encore l'[évolution à appliquer](#évolution-à-appliquer) pour les commentaires.
+S'appuie sur le [MCD](mcd.md) et le [dictionnaire de données](dd.md). Le script est dans [schema.sql](schema.sql), qui contient encore les commentaires de période : voir l'[évolution à appliquer](#évolution-à-appliquer).
 
 SGBD : SQLite 3.37 ou plus ([ADR-0004](../adr/0004-stocker-les-donnees-dans-sqlite.md)), en SQL direct ([ADR-0006](../adr/0006-acceder-aux-donnees-en-sql-direct.md)).
 
@@ -132,57 +132,9 @@ Valeurs codées :
 
 ## Évolution à appliquer
 
-`schema.sql` et les migrations changeront ensemble, avec le code : un test exige qu'ils donnent les mêmes tables ([ADR-0006](../adr/0006-acceder-aux-donnees-en-sql-direct.md)). Chaque partie disparaîtra de cette section une fois appliquée.
+`schema.sql` et la migration changeront ensemble, avec le code : un test exige qu'ils donnent les mêmes tables ([ADR-0006](../adr/0006-acceder-aux-donnees-en-sql-direct.md)). Cette section disparaîtra alors.
 
-### Commentaires de journée
-
-Avec la spec [Commenter une journée en positif et en négatif](../specs/commenter-journee.md) (EX-02, EX-07). Les commentaires existants sont découpés à leurs virgules et à leurs retours à la ligne, et tous leurs éléments deviennent positifs.
-
-```sql
-CREATE TABLE daily_comment (
-    day       TEXT    NOT NULL REFERENCES daily_entry (day),
-    category  TEXT    NOT NULL CHECK (category IN ('positive', 'negative')),
-    comment   TEXT    NOT NULL CHECK (
-        comment <> '' AND instr(comment, char(10)) = 0 AND instr(comment, char(13)) = 0
-    ),
-    position  INTEGER NOT NULL CHECK (position > 0),
-    PRIMARY KEY (day, category, comment),
-    UNIQUE (day, category, position)
-) STRICT, WITHOUT ROWID;
-
--- Détache un élément à chaque tour, jusqu'à ce que `rest` soit vide.
-WITH RECURSIVE piece (day, place, comment, rest) AS (
-    SELECT day, 0, '', replace(replace(comment, char(13), ','), char(10), ',') || ','
-    FROM daily_entry
-    WHERE comment IS NOT NULL
-    UNION ALL
-    SELECT
-        day,
-        place + 1,
-        -- Tabulation, espace et espace insécable.
-        trim(substr(rest, 1, instr(rest, ',') - 1), char(9, 32, 160)),
-        substr(rest, instr(rest, ',') + 1)
-    FROM piece
-    WHERE rest <> ''
-),
-kept (day, comment, place) AS (
-    SELECT day, comment, min(place) FROM piece WHERE comment <> '' GROUP BY day, comment
-)
-INSERT INTO daily_comment (day, category, comment, position)
-SELECT day, 'positive', comment, row_number() OVER (PARTITION BY day ORDER BY place)
-FROM kept;
-
-ALTER TABLE daily_entry DROP COLUMN comment;
-
--- Un commentaire fait seulement de virgules ne laisse rien à sa journée.
-DELETE FROM daily_entry
-WHERE NOT EXISTS (SELECT 1 FROM daily_value WHERE day = daily_entry.day)
-    AND NOT EXISTS (SELECT 1 FROM daily_comment WHERE day = daily_entry.day);
-```
-
-### Commentaires de période
-
-Avec la spec « Lire les commentaires des journées dans les résumés » (EX-09, retirée). Les commentaires enregistrés sont effacés avec la table, comme décidé par le développeur : la copie faite par `update-database` les contient encore.
+Les commentaires de période seront retirés avec la spec « Lire les commentaires des journées dans les résumés » (EX-09, retirée). Les commentaires enregistrés sont effacés avec la table, comme décidé par le développeur : la copie faite par `update-database` les contient encore.
 
 ```sql
 DROP TABLE period_comment;

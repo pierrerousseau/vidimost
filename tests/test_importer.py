@@ -41,7 +41,7 @@ def make_measure(
 
 def make_history(
     *measures: ImportedMeasure,
-    day_comments: Sequence[tuple[date, str]] = (),
+    day_comments: Sequence[tuple[date, list[str]]] = (),
     period_comments: Sequence[PeriodComment] = (),
 ) -> History:
     return {
@@ -56,7 +56,7 @@ HISTORY = make_history(
     make_measure("température", [(FRIDAY, 12.5), (SATURDAY, 0.0)], "météo"),
     make_measure("ciel", [(SATURDAY, "gris")], "météo"),
     make_measure("pas", [(SATURDAY, 7500.0)]),
-    day_comments=[(date(2026, 3, 12), "repos"), (SATURDAY, "jour de marche")],
+    day_comments=[(date(2026, 3, 12), ["repos"]), (SATURDAY, ["Lyon", "genou"])],
     period_comments=[
         {"period_type": "week", "start_day": MONDAY, "comment": "vacances"},
         {"period_type": "month", "start_day": date(2026, 3, 1), "comment": "mer"},
@@ -76,7 +76,9 @@ def existing_connection(connection: sqlite3.Connection) -> sqlite3.Connection:
         INSERT INTO measure_group (id, name, position) VALUES (7, 'sport', 1);
         INSERT INTO measure (id, group_id, name, position, value_type, unit, decimals)
         VALUES (5, 7, 'pas', 1, 'number', 'pas', 3);
-        INSERT INTO daily_entry (day, comment) VALUES ('2026-03-13', 'pluie');
+        INSERT INTO daily_entry (day) VALUES ('2026-03-13');
+        INSERT INTO daily_comment (day, category, comment, position)
+        VALUES ('2026-03-13', 'negative', 'pluie', 1);
         INSERT INTO daily_value (measure_id, value_type, day, number_value)
         VALUES (5, 'number', '2026-03-13', 100);
         """
@@ -90,7 +92,7 @@ def test_history_is_added_to_an_empty_database(connection: sqlite3.Connection) -
         "measures": 3,
         "days": 3,
         "values": 4,
-        "comments": 4,
+        "comments": 5,
         "rejections": [],
     }
     assert [group["name"] for group in list_groups(connection)] == ["météo", "sport"]
@@ -106,8 +108,8 @@ def test_history_is_added_to_an_empty_database(connection: sqlite3.Connection) -
     }
     assert list_days(connection) == {date(2026, 3, 12), FRIDAY, SATURDAY}
     assert list_day_comments(connection) == {
-        date(2026, 3, 12): "repos",
-        SATURDAY: "jour de marche",
+        date(2026, 3, 12): {"positive": ["repos"], "negative": []},
+        SATURDAY: {"positive": ["Lyon", "genou"], "negative": []},
     }
     assert list_period_comments(connection) == {
         ("week", MONDAY): "vacances",
@@ -179,7 +181,6 @@ def test_different_content_is_kept_and_listed(
         existing_connection,
         make_history(
             make_measure("pas", [(FRIDAY, 12.5)]),
-            day_comments=[(FRIDAY, "soleil")],
             period_comments=[
                 {"period_type": "week", "start_day": MONDAY, "comment": "vacances"}
             ],
@@ -194,11 +195,58 @@ def test_different_content_is_kept_and_listed(
         }
         for moment, column, content, known in [
             ("13/03/2026", "sport / pas", "12,5", "100"),
-            ("13/03/2026", "jours / commentaire", "soleil", "pluie"),
             ("semaine du 09/03/2026", "semaines / commentaire", "vacances", "travail"),
         ]
     ]
     assert dump(existing_connection) == before
+
+
+@pytest.mark.parametrize(
+    ("comments", "missing"),
+    [
+        (["pluie"], []),
+        (["mer"], []),
+        # Dans un autre ordre, et pris dans les deux listes.
+        (["pluie", "mer"], []),
+        (["Lyon", "pluie", "genou"], ["Lyon", "genou"]),
+    ],
+)
+def test_only_comments_missing_from_both_lists_are_listed(
+    existing_connection: sqlite3.Connection, comments: list[str], missing: list[str]
+) -> None:
+    existing_connection.executescript(
+        """
+        INSERT INTO daily_comment (day, category, comment, position)
+        VALUES ('2026-03-13', 'positive', 'mer', 1);
+        """
+    ).close()
+    before = dump(existing_connection)
+    report = import_history(
+        existing_connection, make_history(day_comments=[(FRIDAY, comments)])
+    )
+    assert report["comments"] == 0
+    assert report["rejections"] == [
+        {
+            "moment": "13/03/2026",
+            "column": "jours / commentaire",
+            "content": comment,
+            "reason": "Vidimost garde déjà d'autres commentaires pour cette journée.",
+        }
+        for comment in missing
+    ]
+    assert dump(existing_connection) == before
+
+
+def test_day_repeated_in_the_sheet_keeps_its_first_comments(
+    connection: sqlite3.Connection,
+) -> None:
+    comments = [(FRIDAY, ["Lyon", "genou"]), (FRIDAY, ["genou", "pluie"])]
+    report = import_history(connection, make_history(day_comments=comments))
+    assert report["comments"] == 2
+    assert [rejection["content"] for rejection in report["rejections"]] == ["pluie"]
+    assert list_day_comments(connection) == {
+        FRIDAY: {"positive": ["Lyon", "genou"], "negative": []}
+    }
 
 
 def test_day_repeated_in_the_sheet_keeps_its_first_value(

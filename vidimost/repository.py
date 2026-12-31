@@ -13,6 +13,10 @@ type PeriodType = Literal["week", "month", "year"]
 # Résumés qui se choisissent sans autre réglage.
 type SimpleSummaryType = Literal["mean", "min", "max", "change"]
 type SummaryType = SimpleSummaryType | Literal["weighted_mean"]
+type CommentCategory = Literal["positive", "negative"]
+# Commentaires d'une journée, dans l'ordre de saisie. Une liste peut être vide, mais
+# jamais absente.
+type DayComments = dict[CommentCategory, list[str]]
 type Color = Literal["red", "orange", "yellow", "green", "blue", "gray"]
 
 # Modificateurs de date de SQLite qui mènent d'une journée au début de sa période :
@@ -108,13 +112,14 @@ class PeriodResults(TypedDict):
 class DailyEntry(TypedDict):
     # Valeurs par identifiant de mesure. Une valeur absente n'y figure pas.
     values: dict[int, float | str]
-    comment: str | None
+    comments: DayComments
 
 
 class DailyEntryUpdate(TypedDict):
     # `None` efface la valeur. Une mesure qui n'y figure pas garde la sienne.
     values: dict[int, float | str | None]
-    comment: str | None
+    # Remplacent tous ceux de la journée.
+    comments: DayComments
 
 
 class ImportedMeasure(TypedDict):
@@ -191,10 +196,6 @@ class DailyValueRow(TypedDict):
     value: float | str
 
 
-class CommentRow(TypedDict):
-    comment: str | None
-
-
 class DayRow(TypedDict):
     day: str
 
@@ -210,6 +211,7 @@ class YearValueRow(DayRow):
 
 
 class DayCommentRow(DayRow):
+    category: CommentCategory
     comment: str
 
 
@@ -485,6 +487,16 @@ def list_change_ranges(connection: sqlite3.Connection) -> dict[int, ChangeRange]
     }
 
 
+def group_comments(rows: Iterable[DayCommentRow]) -> dict[date, DayComments]:
+    comments: defaultdict[date, DayComments] = defaultdict(
+        lambda: {"positive": [], "negative": []}
+    )
+    for row in rows:
+        day = date.fromisoformat(row["day"])
+        comments[day][row["category"]].append(row["comment"])
+    return dict(comments)
+
+
 def read_daily_entry(connection: sqlite3.Connection, day: date) -> DailyEntry:
     """Rend une journée vide si rien n'est enregistré ce jour-là."""
     parameters = (day.isoformat(),)
@@ -492,12 +504,16 @@ def read_daily_entry(connection: sqlite3.Connection, day: date) -> DailyEntry:
         SELECT measure_id, coalesce(number_value, text_value) AS value
         FROM daily_value WHERE day = ?
     """
-    comment_query = "SELECT comment FROM daily_entry WHERE day = ?"
+    comment_query = """
+        SELECT day, category, comment FROM daily_comment WHERE day = ? ORDER BY position
+    """
     values = cast(list[DailyValueRow], read_rows(connection, value_query, parameters))
-    comments = cast(list[CommentRow], read_rows(connection, comment_query, parameters))
+    comments = group_comments(
+        cast(list[DayCommentRow], read_rows(connection, comment_query, parameters))
+    )
     return {
         "values": {row["measure_id"]: row["value"] for row in values},
-        "comment": comments[0]["comment"] if comments else None,
+        "comments": comments.get(day, {"positive": [], "negative": []}),
     }
 
 
@@ -571,10 +587,10 @@ def list_number_values(connection: sqlite3.Connection) -> dict[int, list[float]]
     return group_values(cast(list[NumberRow], read_rows(connection, query)))
 
 
-def list_day_comments(connection: sqlite3.Connection) -> dict[date, str]:
-    query = "SELECT day, comment FROM daily_entry WHERE comment IS NOT NULL"
-    rows = cast(list[DayCommentRow], read_rows(connection, query))
-    return {date.fromisoformat(row["day"]): row["comment"] for row in rows}
+def list_day_comments(connection: sqlite3.Connection) -> dict[date, DayComments]:
+    """Rend seulement les journées qui ont au moins un commentaire."""
+    query = "SELECT day, category, comment FROM daily_comment ORDER BY day, position"
+    return group_comments(cast(list[DayCommentRow], read_rows(connection, query)))
 
 
 def list_period_comments(
@@ -599,12 +615,20 @@ def insert_days(connection: sqlite3.Connection, days: Iterable[date]) -> None:
 
 
 def insert_day_comments(
-    connection: sqlite3.Connection, comments: Mapping[date, str]
+    connection: sqlite3.Connection, comments: Mapping[date, DayComments]
 ) -> None:
     """Suppose des journées déjà enregistrées, et sans commentaire."""
     _ = connection.executemany(
-        "UPDATE daily_entry SET comment = ? WHERE day = ?",
-        [(comment, day.isoformat()) for day, comment in comments.items()],
+        """
+        INSERT INTO daily_comment (day, category, comment, position)
+        VALUES (?, ?, ?, ?)
+        """,
+        [
+            (day.isoformat(), category, comment, position)
+            for day, day_comments in comments.items()
+            for category, texts in day_comments.items()
+            for position, comment in enumerate(texts, start=1)
+        ],
     )
 
 
@@ -670,8 +694,9 @@ def delete_blank_entries(connection: sqlite3.Connection, days: Iterable[str]) ->
     _ = connection.executemany(
         """
         DELETE FROM daily_entry
-        WHERE day = ? AND comment IS NULL
+        WHERE day = ?
             AND NOT EXISTS (SELECT 1 FROM daily_value WHERE day = daily_entry.day)
+            AND NOT EXISTS (SELECT 1 FROM daily_comment WHERE day = daily_entry.day)
         """,
         [(day,) for day in days],
     )
@@ -692,12 +717,11 @@ def update_daily_entry(
     ]
     with connection:
         _ = connection.execute(
-            """
-            INSERT INTO daily_entry (day, comment) VALUES (?, ?)
-            ON CONFLICT (day) DO UPDATE SET comment = excluded.comment
-            """,
-            (day_text, entry["comment"]),
+            "INSERT INTO daily_entry (day) VALUES (?) ON CONFLICT (day) DO NOTHING",
+            (day_text,),
         )
+        _ = connection.execute("DELETE FROM daily_comment WHERE day = ?", (day_text,))
+        insert_day_comments(connection, {day: entry["comments"]})
         _ = connection.executemany(
             "DELETE FROM daily_value WHERE day = ? AND measure_id = ?",
             [(day_text, measure_id) for measure_id in entry["values"]],

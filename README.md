@@ -2,7 +2,7 @@
 
 Vidimost conserve des données relevées chaque jour (sommeil, météo, sport…), calcule leurs résumés par semaine, par mois et par année, et montre leur évolution. Il s'utilise dans le navigateur. Le programme et les données restent sur votre machine.
 
-Vidimost permet de créer, de modifier, d'ordonner et de supprimer ses groupes et ses mesures, d'importer l'historique d'un tableur, de saisir et de corriger ses journées, de consulter leurs résumés, de commenter une semaine, un mois ou une année, et de voir l'évolution d'une mesure. Les [specs](docs/specs/README.md) décrivent chaque fonction en détail.
+Vidimost permet de créer, de modifier, d'ordonner et de supprimer ses groupes et ses mesures, d'importer l'historique d'un tableur, de saisir, de commenter et de corriger ses journées, de consulter leurs résumés, de commenter une semaine, un mois ou une année, et de voir l'évolution d'une mesure. Les [specs](docs/specs/README.md) décrivent chaque fonction en détail.
 
 ## Installer
 
@@ -23,6 +23,12 @@ Ouvrez ensuite <http://127.0.0.1:8000> dans votre navigateur. Un menu mène à t
 Vidimost s'ouvre sur la page « Journée », à aujourd'hui, avec le curseur dans la première mesure. Des liens mènent aux jours passés. `Entrée` passe au champ suivant et `Ctrl+Entrée` enregistre. Un champ vide compte comme une absence de valeur, et non comme zéro.
 
 La page n'est accessible que depuis cette machine.
+
+## Commenter une journée
+
+En bas de la page « Journée », notez vos commentaires dans deux listes, « Positif » et « Négatif », avec un commentaire par ligne. Les deux sont facultatives. Dans ces champs, `Entrée` va à la ligne : passez à l'autre liste avec `Tab`, et enregistrez avec `Ctrl+Entrée`.
+
+Pour changer un commentaire de liste, déplacez sa ligne dans l'autre champ. Une ligne vide est ignorée, et un commentaire répété dans la même liste n'est gardé qu'une fois. Une virgule fait partie du commentaire : elle ne le découpe pas.
 
 ## Modifier les mesures
 
@@ -99,6 +105,8 @@ La page « Importer » reprend l'historique d'un fichier `.ods`, qui doit avoir 
 
 Chaque onglet a une colonne `commentaire`, nommée sur la ligne 1 ou 2. Une case vide ou un tiret (`-`) compte comme une absence de valeur.
 
+Dans l'onglet `jours`, les virgules et les retours à la ligne séparent les commentaires : « Lyon, genou » en donne deux. Le tableur ne dit pas s'ils sont positifs ou négatifs, donc ils arrivent tous dans « Positif », et vous pouvez ensuite les changer de liste. Si une journée a déjà des commentaires dans Vidimost, l'import n'y ajoute rien et liste ceux qui n'y sont pas.
+
 Vidimost crée les groupes et les mesures qui manquent. Il reconnaît une mesure à son groupe et à son nom : si vous changez l'un des deux dans Vidimost, changez-le aussi dans le tableur, sinon le prochain import créera la mesure en double.
 
 Vous pouvez importer le fichier plusieurs fois, car ce que Vidimost contient déjà n'est jamais remplacé. Ce qui n'a pas pu être repris est listé à la fin, avec la raison.
@@ -128,6 +136,8 @@ uv run vidimost update-database
 Vos données sont d'abord copiées dans le même dossier, par exemple dans `data/vidimost-avant-mise-a-jour-2026-12-28.db`, puis mises à jour. Si la mise à jour échoue, elles restent telles qu'elles étaient, et vous pouvez relancer la commande.
 
 Vidimost n'efface jamais ces copies : supprimez-les quand vous n'en avez plus besoin. Elles ne remplacent pas une copie gardée ailleurs, car elles disparaissent avec le dossier.
+
+La version qui ajoute les listes « Positif » et « Négatif » découpe vos anciens commentaires de journée comme le fait l'import, et les place tous dans « Positif ».
 
 ### Revenir à une copie
 
