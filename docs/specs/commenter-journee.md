@@ -1,6 +1,6 @@
 # Spec : Commenter une journée en positif et en négatif
 
-- **Statut :** Implémentée
+- **Statut :** Contrôlée
 - **Issue :** à créer
 - **Mis à jour le :** 2026-12-31
 - **Références :** `EX-02`, `EX-03`, `EX-07` ([PRD](../prd/produit.md)), [ADR-0006](../adr/0006-acceder-aux-donnees-en-sql-direct.md), [dictionnaire de données](../datamodel/dd.md) (`texte-commentaire`, `catégorie-commentaire`, `ordre-commentaire`)
