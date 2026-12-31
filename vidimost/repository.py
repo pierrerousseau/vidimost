@@ -133,16 +133,10 @@ class ImportedMeasure(TypedDict):
     values: Sequence[tuple[date, float | str]]
 
 
-class PeriodComment(TypedDict):
-    period_type: PeriodType
-    start_day: date
-    comment: str
-
-
 class ImportRejection(TypedDict):
     """Contenu du tableur qui n'est pas repris."""
 
-    # Date ou période, telle que le tableur l'affiche.
+    # Date, telle que le tableur l'affiche.
     moment: str
     column: str
     content: str
@@ -212,12 +206,6 @@ class YearValueRow(DayRow):
 
 class DayCommentRow(DayRow):
     category: CommentCategory
-    comment: str
-
-
-class PeriodCommentRow(TypedDict):
-    period_type: PeriodType
-    start_day: str
     comment: str
 
 
@@ -593,17 +581,6 @@ def list_day_comments(connection: sqlite3.Connection) -> dict[date, DayComments]
     return group_comments(cast(list[DayCommentRow], read_rows(connection, query)))
 
 
-def list_period_comments(
-    connection: sqlite3.Connection,
-) -> dict[tuple[PeriodType, date], str]:
-    query = "SELECT period_type, start_day, comment FROM period_comment"
-    rows = cast(list[PeriodCommentRow], read_rows(connection, query))
-    return {
-        (row["period_type"], date.fromisoformat(row["start_day"])): row["comment"]
-        for row in rows
-    }
-
-
 # Les fonctions `insert_*` ne valident rien : l'appelant ouvre la transaction, pour
 # pouvoir y réunir plusieurs ajouts.
 
@@ -628,18 +605,6 @@ def insert_day_comments(
             for day, day_comments in comments.items()
             for category, texts in day_comments.items()
             for position, comment in enumerate(texts, start=1)
-        ],
-    )
-
-
-def insert_period_comments(
-    connection: sqlite3.Connection, comments: Mapping[tuple[PeriodType, date], str]
-) -> None:
-    _ = connection.executemany(
-        "INSERT INTO period_comment (period_type, start_day, comment) VALUES (?, ?, ?)",
-        [
-            (period_type, start_day.isoformat(), comment)
-            for (period_type, start_day), comment in comments.items()
         ],
     )
 
@@ -728,22 +693,6 @@ def update_daily_entry(
         )
         insert_values(connection, new_values)
         delete_blank_entries(connection, [day_text])
-
-
-def update_period_comment(
-    connection: sqlite3.Connection,
-    period_type: PeriodType,
-    start_day: date,
-    comment: str | None,
-) -> None:
-    """Efface le commentaire si `comment` vaut `None`."""
-    with connection:
-        _ = connection.execute(
-            "DELETE FROM period_comment WHERE period_type = ? AND start_day = ?",
-            (period_type, start_day.isoformat()),
-        )
-        if comment is not None:
-            insert_period_comments(connection, {(period_type, start_day): comment})
 
 
 def place_missing_last(received: Collection[int], saved: Iterable[int]) -> list[int]:

@@ -2,9 +2,10 @@
 
 - **Statut :** Contrôlée
 - **Issue :** à créer
-- **Mis à jour le :** 2026-12-29
+- **Mis à jour le :** 2026-12-31
 - **Références :** `EX-09` ([PRD](../prd/produit.md)), [ADR-0005](../adr/0005-ecrire-l-interface-en-html-avec-peu-de-javascript.md), [dictionnaire de données](../datamodel/dd.md) (`commentaire-période`, `type-période`, `début-période`)
 - **Dépend de :** [Consulter les résumés par semaine, mois et année](consulter-resumes.md), [Importer l'historique du tableur](importer-historique.md)
+- **Remplacée par :** [Lire les commentaires des journées dans les résumés](lire-commentaires-resumes.md) : la page, la colonne et les commentaires décrits ici n'existent plus.
 
 ## User story
 

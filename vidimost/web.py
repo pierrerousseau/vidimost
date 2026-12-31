@@ -43,9 +43,7 @@ from vidimost.display import (
     find_period_end,
     format_automatic_number,
     format_day,
-    format_period,
     format_value,
-    format_week_days,
     label_measure_deletion,
     label_measures,
 )
@@ -82,7 +80,6 @@ from vidimost.forms import (
     make_settings_input,
     make_summary_input,
     parse_color_inputs,
-    parse_comment,
     parse_day,
     parse_day_input,
     parse_measure,
@@ -96,8 +93,9 @@ from vidimost.forms import (
     read_settings_inputs,
     read_summary_inputs,
 )
-from vidimost.history import DAY_SHEET, PERIOD_SHEETS, parse_history
+from vidimost.history import DAY_SHEET, parse_history
 from vidimost.importer import ImportReport, import_history
+from vidimost.period_comments import gather_period_comments
 from vidimost.repository import (
     GroupNotEmptyError,
     Measure,
@@ -115,12 +113,12 @@ from vidimost.repository import (
     list_change_ranges,
     list_color_choices,
     list_colored_values,
+    list_day_comments,
     list_days,
     list_groups,
     list_measure_values,
     list_measures,
     list_number_values,
-    list_period_comments,
     list_period_results,
     list_periods,
     list_summary_choices,
@@ -131,7 +129,6 @@ from vidimost.repository import (
     update_color_choices,
     update_daily_entry,
     update_measure_settings,
-    update_period_comment,
     update_summary_choices,
 )
 from vidimost.shades import Scale, find_automatic_numbers, make_value_scale
@@ -148,8 +145,8 @@ from vidimost.summary_table import (
 TRUSTED_HOSTS = ["127.0.0.1", "localhost"]
 # Méthodes HTTP qui lisent sans rien modifier.
 READ_METHODS = {"GET", "HEAD", "OPTIONS"}
-# Onglets du tableur dont l'historique est repris.
-IMPORTED_SHEETS = (DAY_SHEET, *PERIOD_SHEETS)
+# Au-delà, les journées d'un même commentaire ne s'affichent qu'au clic.
+SHOWN_COMMENT_DAYS_MAX = 7
 
 
 def refuse_other_sites() -> None:
@@ -564,7 +561,7 @@ def show_summaries(
             periods = [day for day in periods if day.isocalendar().year == shown_year]
         results = list_shown_results(connection, period_type, periods)
         shading = read_summary_shading(connection, measures)
-        comments = list_period_comments(connection)
+        comments = gather_period_comments(period_type, list_day_comments(connection))
         rows = make_rows(
             period_type, periods, headings, results, shading, comments, read_today()
         )
@@ -575,79 +572,11 @@ def show_summaries(
         years=years,
         shown_year=shown_year,
         result_labels=RESULT_LABELS,
+        category_labels=COMMENT_CATEGORY_LABELS,
+        shown_days_max=SHOWN_COMMENT_DAYS_MAX,
         headings=headings,
         rows=rows,
-        # Ajouté à l'adresse par `submit_period_comment`.
-        saved_day=request.args.get("saved"),
     )
-
-
-def find_period(
-    connection: sqlite3.Connection, type_text: str, start_text: str
-) -> tuple[PeriodType, date] | None:
-    """Rend `None` si l'adresse ne désigne pas une période qui a une journée."""
-    period_type: PeriodType | None = next(
-        (known for known in PERIOD_TYPE_LABELS if known == type_text), None
-    )
-    start_day = parse_day(start_text)
-    if period_type is None or start_day is None:
-        return None
-    is_known = start_day in list_periods(connection, period_type)
-    return (period_type, start_day) if is_known else None
-
-
-def link_period_row(
-    period_type: PeriodType, start_day: date, saved: date | None = None
-) -> str:
-    """Rend l'adresse du tableau, à la ligne de la période."""
-    # Seules les semaines sont affichées par année.
-    year = start_day.isocalendar().year if period_type == "week" else None
-    return url_for(
-        "show_summaries",
-        period_type=period_type,
-        year=year,
-        saved=saved,
-        _anchor=start_day.isoformat(),
-    )
-
-
-def refuse_period() -> tuple[str, HTTPStatus]:
-    page = render_template("period_comment.html", name=None)
-    return page, HTTPStatus.NOT_FOUND
-
-
-def show_period_comment(
-    database_path: Path, type_text: str, start_text: str
-) -> str | tuple[str, HTTPStatus]:
-    with closing(connect(database_path)) as connection:
-        period = find_period(connection, type_text, start_text)
-        if period is None:
-            return refuse_period()
-        comment = list_period_comments(connection).get(period, "")
-    period_type, start_day = period
-    return render_template(
-        "period_comment.html",
-        period_type=period_type,
-        start_day=start_day,
-        name=format_period(period_type, start_day),
-        days=format_week_days(start_day) if period_type == "week" else None,
-        comment=comment,
-        table_url=link_period_row(period_type, start_day),
-    )
-
-
-def submit_period_comment(
-    database_path: Path, type_text: str, start_text: str
-) -> Response | tuple[str, HTTPStatus]:
-    # Une demande sans ce champ est refusée, au lieu d'effacer le commentaire.
-    comment = parse_comment(request.form["comment"])
-    with closing(connect(database_path)) as connection:
-        period = find_period(connection, type_text, start_text)
-        if period is None:
-            return refuse_period()
-        update_period_comment(connection, *period, comment)
-    url = link_period_row(*period, saved=period[1])
-    return redirect(url, HTTPStatus.SEE_OTHER)
 
 
 def show_day_values(database_path: Path, year: int | None = None) -> str:
@@ -663,12 +592,14 @@ def show_day_values(database_path: Path, year: int | None = None) -> str:
             days,
             list_value_scales(connection),
             list_color_choices(connection),
+            list_day_comments(connection),
         )
     return render_template(
         "day_values.html",
         period_type_labels=PERIOD_TYPE_LABELS,
         years=years,
         shown_year=shown_year,
+        category_labels=COMMENT_CATEGORY_LABELS,
         headings=headings,
         rows=rows,
     )
@@ -877,7 +808,7 @@ def render_import(report: ImportReport | None = None, error: str | None = None) 
         report=report,
         additions=additions,
         error=error,
-        sheet_names=", ".join(f"« {name} »" for name in IMPORTED_SHEETS),
+        sheet_name=DAY_SHEET,
     )
 
 
@@ -894,7 +825,8 @@ def submit_import(
         error = "Aucun fichier n'est choisi."
         return render_import(error=error), HTTPStatus.UNPROCESSABLE_ENTITY
     try:
-        history = parse_history(read_sheets(file.stream, IMPORTED_SHEETS), read_today())
+        sheet = read_sheets(file.stream, [DAY_SHEET])[DAY_SHEET]
+        history = parse_history(sheet, read_today())
         with closing(connect(database_path)) as connection:
             return render_import(import_history(connection, history))
     except SpreadsheetError as error:
@@ -961,17 +893,6 @@ def create_app(
         "show_summaries",
         show_periods,
         defaults={"period_type": "week"},
-    )
-    app.add_url_rule(
-        "/period-comments/<type_text>/<start_text>",
-        "show_period_comment",
-        partial(show_period_comment, database_path),
-    )
-    app.add_url_rule(
-        "/period-comments/<type_text>/<start_text>",
-        "submit_period_comment",
-        partial(submit_period_comment, database_path),
-        methods=["POST"],
     )
     show_values = partial(show_day_values, database_path)
     app.add_url_rule("/summaries/day", "show_day_values", show_values)

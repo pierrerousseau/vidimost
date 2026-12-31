@@ -5,7 +5,7 @@ from datetime import date
 from typing import TypedDict
 
 from vidimost.display import NO_RESULT, WEEKDAYS, format_number
-from vidimost.repository import ColorChoice, Measure, MeasureGroup
+from vidimost.repository import ColorChoice, DayComments, Measure, MeasureGroup
 from vidimost.shades import Cell, Scale, find_shade
 
 
@@ -17,6 +17,8 @@ class DayGroupHeading(TypedDict):
 class DayRow(TypedDict):
     day: date
     weekday: str
+    # `None` quand la journée n'est pas commentée.
+    comments: DayComments | None
     cells: list[Cell]
 
 
@@ -55,6 +57,7 @@ def make_day_rows(
     days: Mapping[date, Mapping[int, float]],
     scales: Mapping[int, Scale],
     colors: Mapping[int, ColorChoice],
+    comments: Mapping[date, DayComments],
 ) -> list[DayRow]:
     """Une mesure sans couleur n'a pas besoin d'échelle."""
     measure_ids = [measure["id"] for group in headings for measure in group["measures"]]
@@ -62,6 +65,7 @@ def make_day_rows(
         {
             "day": day,
             "weekday": WEEKDAYS[day.weekday()],
+            "comments": comments.get(day),
             "cells": [
                 make_day_cell(values.get(id), scales.get(id), colors[id])
                 for id in measure_ids

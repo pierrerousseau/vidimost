@@ -9,19 +9,16 @@ from vidimost.history import History
 from vidimost.importer import find_additions, import_history
 from vidimost.repository import (
     ImportedMeasure,
-    PeriodComment,
     list_day_comments,
     list_days,
     list_groups,
     list_measure_values,
     list_measures,
-    list_period_comments,
 )
 
 # Un vendredi, puis un samedi.
 FRIDAY = date(2026, 3, 13)
 SATURDAY = date(2026, 3, 14)
-MONDAY = date(2026, 3, 9)
 
 
 def make_measure(
@@ -41,13 +38,11 @@ def make_measure(
 
 def make_history(
     *measures: ImportedMeasure,
-    day_comments: Sequence[tuple[date, list[str]]] = (),
-    period_comments: Sequence[PeriodComment] = (),
+    comments: Sequence[tuple[date, list[str]]] = (),
 ) -> History:
     return {
         "measures": list(measures),
-        "day_comments": list(day_comments),
-        "period_comments": list(period_comments),
+        "comments": list(comments),
         "rejections": [],
     }
 
@@ -56,11 +51,7 @@ HISTORY = make_history(
     make_measure("température", [(FRIDAY, 12.5), (SATURDAY, 0.0)], "météo"),
     make_measure("ciel", [(SATURDAY, "gris")], "météo"),
     make_measure("pas", [(SATURDAY, 7500.0)]),
-    day_comments=[(date(2026, 3, 12), ["repos"]), (SATURDAY, ["Lyon", "genou"])],
-    period_comments=[
-        {"period_type": "week", "start_day": MONDAY, "comment": "vacances"},
-        {"period_type": "month", "start_day": date(2026, 3, 1), "comment": "mer"},
-    ],
+    comments=[(date(2026, 3, 12), ["repos"]), (SATURDAY, ["Lyon", "genou"])],
 )
 
 
@@ -92,7 +83,7 @@ def test_history_is_added_to_an_empty_database(connection: sqlite3.Connection) -
         "measures": 3,
         "days": 3,
         "values": 4,
-        "comments": 5,
+        "comments": 3,
         "rejections": [],
     }
     assert [group["name"] for group in list_groups(connection)] == ["météo", "sport"]
@@ -110,10 +101,6 @@ def test_history_is_added_to_an_empty_database(connection: sqlite3.Connection) -
     assert list_day_comments(connection) == {
         date(2026, 3, 12): {"positive": ["repos"], "negative": []},
         SATURDAY: {"positive": ["Lyon", "genou"], "negative": []},
-    }
-    assert list_period_comments(connection) == {
-        ("week", MONDAY): "vacances",
-        ("month", date(2026, 3, 1)): "mer",
     }
 
 
@@ -173,30 +160,18 @@ def test_existing_measure_is_filled_and_keeps_its_settings(
 def test_different_content_is_kept_and_listed(
     existing_connection: sqlite3.Connection,
 ) -> None:
-    existing_connection.executescript(
-        "INSERT INTO period_comment VALUES ('week', '2026-03-09', 'travail');"
-    ).close()
     before = dump(existing_connection)
     report = import_history(
         existing_connection,
-        make_history(
-            make_measure("pas", [(FRIDAY, 12.5)]),
-            period_comments=[
-                {"period_type": "week", "start_day": MONDAY, "comment": "vacances"}
-            ],
-        ),
+        make_history(make_measure("pas", [(FRIDAY, 12.5)])),
     )
     assert report["rejections"] == [
         {
-            "moment": moment,
-            "column": column,
-            "content": content,
-            "reason": f"Vidimost garde déjà un autre contenu : « {known} ».",
+            "moment": "13/03/2026",
+            "column": "sport / pas",
+            "content": "12,5",
+            "reason": "Vidimost garde déjà un autre contenu : « 100 ».",
         }
-        for moment, column, content, known in [
-            ("13/03/2026", "sport / pas", "12,5", "100"),
-            ("semaine du 09/03/2026", "semaines / commentaire", "vacances", "travail"),
-        ]
     ]
     assert dump(existing_connection) == before
 
@@ -222,7 +197,7 @@ def test_only_comments_missing_from_both_lists_are_listed(
     ).close()
     before = dump(existing_connection)
     report = import_history(
-        existing_connection, make_history(day_comments=[(FRIDAY, comments)])
+        existing_connection, make_history(comments=[(FRIDAY, comments)])
     )
     assert report["comments"] == 0
     assert report["rejections"] == [
@@ -241,7 +216,7 @@ def test_day_repeated_in_the_sheet_keeps_its_first_comments(
     connection: sqlite3.Connection,
 ) -> None:
     comments = [(FRIDAY, ["Lyon", "genou"]), (FRIDAY, ["genou", "pluie"])]
-    report = import_history(connection, make_history(day_comments=comments))
+    report = import_history(connection, make_history(comments=comments))
     assert report["comments"] == 2
     assert [rejection["content"] for rejection in report["rejections"]] == ["pluie"]
     assert list_day_comments(connection) == {
@@ -256,34 +231,6 @@ def test_day_repeated_in_the_sheet_keeps_its_first_value(
     report = import_history(connection, make_history(make_measure("pas", values)))
     assert report["values"] == 1
     assert [rejection["content"] for rejection in report["rejections"]] == ["2"]
-
-
-def test_comment_of_a_period_without_day_is_listed(
-    connection: sqlite3.Connection,
-) -> None:
-    report = import_history(
-        connection,
-        make_history(
-            make_measure("pas", [(FRIDAY, 1.0)]),
-            period_comments=[
-                {
-                    "period_type": "month",
-                    "start_day": date(2026, 4, 1),
-                    "comment": "mer",
-                }
-            ],
-        ),
-    )
-    assert report["comments"] == 0
-    assert report["rejections"] == [
-        {
-            "moment": "04/2026",
-            "column": "mois / commentaire",
-            "content": "mer",
-            "reason": "Aucune journée de cette période n'est enregistrée.",
-        }
-    ]
-    assert list_period_comments(connection) == {}
 
 
 def test_rejections_of_the_sheet_are_reported_too(
@@ -318,8 +265,7 @@ def test_error_while_saving_leaves_the_database_unchanged(
     before = dump(connection)
     # La base refuse un commentaire vide, après avoir reçu tout le reste.
     history = make_history(
-        make_measure("pas", [(FRIDAY, 1.0)]),
-        period_comments=[{"period_type": "week", "start_day": MONDAY, "comment": ""}],
+        make_measure("pas", [(FRIDAY, 1.0)]), comments=[(FRIDAY, [""])]
     )
     with pytest.raises(sqlite3.IntegrityError):
         _ = import_history(connection, history)

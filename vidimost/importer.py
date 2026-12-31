@@ -1,36 +1,31 @@
 """Enregistrement de l'historique repris du tableur."""
 
 import sqlite3
-from collections.abc import Collection, Iterable, Mapping, Sequence
-from datetime import date, timedelta
+from collections.abc import Iterable, Mapping, Sequence
+from datetime import date
 from typing import TypedDict
 
 from vidimost.display import VALUE_TYPE_LABELS, format_value
 from vidimost.errors import SpreadsheetError
-from vidimost.history import COMMENT_NAME, DAY_SHEET, PERIOD_SHEETS, History
+from vidimost.history import COMMENT_NAME, DAY_SHEET, History
 from vidimost.repository import (
     ImportedMeasure,
     ImportRejection,
     Measure,
-    PeriodComment,
-    PeriodType,
     insert_day_comments,
     insert_days,
     insert_group,
     insert_measure,
-    insert_period_comments,
     insert_values,
     list_day_comments,
     list_days,
     list_groups,
     list_measure_values,
     list_measures,
-    list_period_comments,
 )
 
 # Groupe et nom, qui désignent ensemble une mesure dans le tableur.
 type MeasureKey = tuple[str, str]
-type Period = tuple[PeriodType, date]
 
 
 class ImportReport(TypedDict):
@@ -70,13 +65,6 @@ def find_additions[Key, Value](
 
 def format_date(day: date) -> str:
     return f"{day:%d/%m/%Y}"
-
-
-def format_period(period: Period) -> str:
-    period_type, start_day = period
-    if period_type == "week":
-        return f"semaine du {format_date(start_day)}"
-    return f"{start_day:%m/%Y}"
 
 
 def reject_conflict(
@@ -194,53 +182,6 @@ def find_new_day_comments(
     ]
 
 
-def list_covered_periods(days: Collection[date]) -> set[Period]:
-    """Rend les semaines et les mois qui ont au moins une journée."""
-    weeks: set[Period] = {("week", day - timedelta(days=day.weekday())) for day in days}
-    months: set[Period] = {("month", day.replace(day=1)) for day in days}
-    return weeks | months
-
-
-def find_new_period_comments(
-    connection: sqlite3.Connection, comments: Iterable[PeriodComment]
-) -> tuple[dict[Period, str], list[ImportRejection]]:
-    """Suppose les journées déjà ajoutées : une période doit en couvrir une."""
-    additions, conflicts = find_additions(
-        list_period_comments(connection),
-        (
-            ((comment["period_type"], comment["start_day"]), comment["comment"])
-            for comment in comments
-        ),
-    )
-    covered = list_covered_periods(list_days(connection))
-    columns = {
-        period_type: f"{sheet_name} / {COMMENT_NAME}"
-        for sheet_name, period_type in PERIOD_SHEETS.items()
-    }
-    rejections: list[ImportRejection] = [
-        {
-            "moment": format_period(period),
-            "column": columns[period[0]],
-            "content": comment,
-            "reason": "Aucune journée de cette période n'est enregistrée.",
-        }
-        for period, comment in additions.items()
-        if period not in covered
-    ]
-    rejections += [
-        reject_conflict(
-            format_period(conflict["key"]),
-            columns[conflict["key"][0]],
-            conflict["known"],
-            conflict["imported"],
-        )
-        for conflict in conflicts
-    ]
-    return {
-        period: comment for period, comment in additions.items() if period in covered
-    }, rejections
-
-
 def import_history(connection: sqlite3.Connection, history: History) -> ImportReport:
     """Ajoute ce qui manque, en entier ou pas du tout, sans rien remplacer."""
     with connection:
@@ -250,7 +191,7 @@ def import_history(connection: sqlite3.Connection, history: History) -> ImportRe
         group_count, measure_count = add_measures(connection, history["measures"])
         values, value_rejections = find_new_values(connection, history["measures"])
         day_comments, day_rejections = find_new_day_comments(
-            connection, history["day_comments"]
+            connection, history["comments"]
         )
         days = {day for _, day, _ in values} | day_comments.keys()
         new_days = sorted(days - list_days(connection))
@@ -264,18 +205,11 @@ def import_history(connection: sqlite3.Connection, history: History) -> ImportRe
                 for day, comments in day_comments.items()
             },
         )
-        period_comments, period_rejections = find_new_period_comments(
-            connection, history["period_comments"]
-        )
-        insert_period_comments(connection, period_comments)
     return {
         "groups": group_count,
         "measures": measure_count,
         "days": len(new_days),
         "values": len(values),
-        "comments": sum(map(len, day_comments.values())) + len(period_comments),
-        "rejections": history["rejections"]
-        + value_rejections
-        + day_rejections
-        + period_rejections,
+        "comments": sum(map(len, day_comments.values())),
+        "rejections": history["rejections"] + value_rejections + day_rejections,
     }

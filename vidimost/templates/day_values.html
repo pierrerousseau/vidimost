@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% from "comments.html" import day_comment_button, day_comment_row %}
 {% from "views.html" import view_links, year_links %}
 {% set menu_entry = "summaries" %}
 {% block title %}Résumés{% endblock %}
@@ -33,15 +34,20 @@
         </thead>
         <tbody>
           {% for row in rows %}
+          {% set comments_id = "comments-" ~ row.day %}
           <tr>
-            <th scope="row" class="period"><a href="{{ url_for('show_day', day_text=row.day) }}">{{ row.day }}</a> <small>{{ row.weekday }}</small></th>
+            <th scope="row" class="period"><a href="{{ url_for('show_day', day_text=row.day) }}">{{ row.day }}</a> <small>{{ row.weekday }}</small>{% if row.comments %} {{ day_comment_button(comments_id, row.day, row.comments, category_labels) }}{% endif %}</th>
             {% for cell in row.cells %}
             <td{% if cell.shade %} class="{{ cell.shade }}"{% endif %}>{{ cell.text }}</td>
             {% endfor %}
           </tr>
+          {% if row.comments %}
+          {{ day_comment_row(comments_id, row.comments, category_labels, 1 + row.cells | length) }}
+          {% endif %}
           {% endfor %}
         </tbody>
       </table>
       <script src="{{ url_for('static', filename='pointed_column.js') }}"></script>
+      <script src="{{ url_for('static', filename='comments.js') }}"></script>
       {% endif %}
 {% endblock %}

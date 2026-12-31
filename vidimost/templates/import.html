@@ -29,7 +29,7 @@
         <table>
           <thead>
             <tr>
-              <th scope="col">Date ou période</th>
+              <th scope="col">Date</th>
               <th scope="col">Colonne</th>
               <th scope="col">Contenu</th>
               <th scope="col">Raison</th>
@@ -53,7 +53,7 @@
       {% endif %}
       <form method="post" action="{{ url_for('submit_import') }}" enctype="multipart/form-data">
         <h2>Choisir un tableur</h2>
-        <p>Le fichier doit avoir les onglets {{ sheet_names }}. Ce que Vidimost contient déjà n'est jamais remplacé.</p>
+        <p>Le fichier doit avoir un onglet « {{ sheet_name }} », le seul qui est lu. Ce que Vidimost contient déjà n'est jamais remplacé.</p>
         <p class="warning">L'import reconnaît une mesure à son groupe et à son nom. Si vous avez changé l'un des deux dans Vidimost, changez-le aussi dans le tableur : sinon, l'import créera la mesure en double.</p>
         <p>
           <label for="file">Tableur au format .ods</label>

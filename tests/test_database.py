@@ -1,6 +1,6 @@
 import sqlite3
-from collections.abc import Iterator
-from contextlib import closing
+from collections.abc import Generator, Iterator
+from contextlib import closing, contextmanager
 from datetime import date
 from pathlib import Path
 from typing import cast
@@ -77,7 +77,7 @@ def test_create_database_marks_file_and_keeps_it_private(tmp_path: Path) -> None
     assert read_mode(path) == 0o600
     with closing(sqlite3.connect(path)) as connection:
         assert read_rows(connection, "PRAGMA application_id") == [(0x56494449,)]
-        assert read_rows(connection, "PRAGMA user_version") == [(4,)]
+        assert read_rows(connection, "PRAGMA user_version") == [(5,)]
 
 
 @pytest.fixture
@@ -210,7 +210,7 @@ def test_copy_database_keeps_everything_and_stays_private(filled_path: Path) -> 
     # Contrôle la marque et le numéro de version, absents de `dump`.
     check_database(copy_path)
     with closing(connect(copy_path)) as connection:
-        assert read_version(connection) == 4
+        assert read_version(connection) == 5
     assert read_mode(copy_path) == 0o600
     assert filled_path.read_bytes() == before
 
@@ -490,7 +490,7 @@ MEASURE_COLUMNS = (
 
 
 def read_first_version_rows(connection: sqlite3.Connection) -> list[list[object]]:
-    tables = "measure_group measure_summary daily_value period_comment"
+    tables = "measure_group measure_summary daily_value"
     return [
         read_rows(connection, f"SELECT {MEASURE_COLUMNS} FROM measure"),
         read_rows(connection, "SELECT day FROM daily_entry"),
@@ -498,17 +498,25 @@ def read_first_version_rows(connection: sqlite3.Connection) -> list[list[object]
     ]
 
 
-def create_old_database(
-    path: Path, version: int, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """Crée la base avec les seules migrations que connaissait cette version."""
-    old_folder = path.with_name(f"version-{version}")
+@contextmanager
+def use_old_migrations(
+    folder: Path, version: int, monkeypatch: pytest.MonkeyPatch
+) -> Generator[None]:
+    """Limite les migrations à celles que connaissait cette version."""
+    old_folder = folder / f"version-{version}"
     old_folder.mkdir()
     for migration in sorted(database.MIGRATIONS_FOLDER.glob("*.sql"))[:version]:
         script = migration.read_text("utf-8")
         _ = (old_folder / migration.name).write_text(script, "utf-8")
     with monkeypatch.context() as patch:
         patch.setattr(database, "MIGRATIONS_FOLDER", old_folder)
+        yield
+
+
+def create_old_database(
+    path: Path, version: int, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    with use_old_migrations(path.parent, version, monkeypatch):
         create_database(path)
 
 
@@ -559,7 +567,7 @@ def test_second_version_keeps_its_colors_and_accepts_gray(
         FROM measure ORDER BY id
     """
     with closing(sqlite3.connect(path)) as connection:
-        assert read_version(connection) == 4
+        assert read_version(connection) == 5
         assert read_rows(connection, query) == [
             ("red", None, "blue", -1.5),
             (None, None, None, None),
@@ -605,6 +613,38 @@ def test_third_version_has_its_day_comments_split_as_positive_ones(
         # Le 6 n'avait que des virgules, sans aucune valeur.
         days = read_rows(connection, "SELECT day FROM daily_entry ORDER BY day")
         assert days == [(day,) for day in comments if day != "2026-01-06"]
+
+
+def read_tables(path: Path) -> dict[str, list[object]]:
+    """Rend toutes les lignes de chaque table."""
+    query = "SELECT name FROM sqlite_schema WHERE type = 'table' ORDER BY name"
+    with closing(sqlite3.connect(path)) as connection:
+        names = cast(list[tuple[str]], read_rows(connection, query))
+        return {
+            name: read_rows(connection, f"SELECT * FROM {name}") for (name,) in names
+        }
+
+
+def test_fourth_version_loses_only_its_period_comments(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    path = tmp_path / "essai.db"
+    create_old_database(path, 1, monkeypatch)
+    with closing(connect(path)) as connection:
+        _ = connection.executescript(FIRST_VERSION_ROWS)
+    with (
+        use_old_migrations(tmp_path, 4, monkeypatch),
+        closing(connect(path)) as connection,
+    ):
+        apply_migrations(connection)
+    before = read_tables(path)
+    assert all(before.values())
+
+    copy_path = update_database(path, TODAY)
+    assert copy_path is not None
+    assert read_tables(copy_path) == before
+    assert before.pop("period_comment") == [("week", "2026-01-05", "semaine humide")]
+    assert read_tables(path) == before
 
 
 def insert_measure(connection: sqlite3.Connection, settings: dict[str, object]) -> None:

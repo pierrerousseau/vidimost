@@ -400,12 +400,6 @@ def parse_number(text: str) -> float:
     return float(text.replace(",", ".")) + 0.0
 
 
-def parse_comment(text: str) -> str | None:
-    """Rend `None` s'il ne reste rien à enregistrer."""
-    # Les navigateurs envoient les fins de ligne sous la forme « \r\n ».
-    return text.replace("\r\n", "\n").strip() or None
-
-
 def parse_comments(text: str) -> list[str]:
     """Rend un commentaire par ligne, sans ligne vide ni doublon."""
     lines = map(str.strip, text.splitlines())

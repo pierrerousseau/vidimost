@@ -1,4 +1,4 @@
-// Curseur et clavier de la page « Journée » et de celle du commentaire d'une période.
+// Curseur et clavier de la page « Journée ».
 
 const form = document.querySelector('form[method="post"]');
 const fields = [...form.querySelectorAll("input, textarea")];

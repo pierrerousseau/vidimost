@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% from "comments.html" import period_comment_button, period_comment_row %}
 {% from "views.html" import view_links, year_links %}
 {% set menu_entry = "summaries" %}
 {% block title %}Résumés{% endblock %}
@@ -19,7 +20,6 @@
         <thead>
           <tr>
             <th scope="col" rowspan="3" class="period">Période</th>
-            <th scope="col" rowspan="3" class="comment">Commentaire</th>
             {% for group in headings %}
             <th scope="col" colspan="{{ group.measures | sum(attribute='summary_types', start=[]) | length }}" class="spanning"><span>{{ group.name }}</span></th>
             {% endfor %}
@@ -43,19 +43,20 @@
         </thead>
         <tbody>
           {% for row in rows %}
-          <tr id="{{ row.start_day }}">
-            <th scope="row" class="period"><a href="{{ url_for('show_period_comment', type_text=period_type, start_text=row.start_day) }}">{{ row.name }}</a>{% if row.is_incomplete %} <small class="warning">(incomplète)</small>{% endif %}{% if row.days %} <small class="days">{{ row.days }}</small>{% endif %}</th>
-            <td class="comment">{% if row.start_day | string == saved_day %}<p role="status">{{ "Enregistré" if row.comment else "Effacé" }}.</p>{% endif %}{{ row.comment }}</td>
+          {% set comments_id = "comments-" ~ row.start_day %}
+          <tr>
+            <th scope="row" class="period">{{ row.name }}{% if row.is_incomplete %} <small class="warning">(incomplète)</small>{% endif %}{% if row.comments %} {{ period_comment_button(comments_id, row.name, row.comments, category_labels) }}{% endif %}{% if row.days %} <small class="days">{{ row.days }}</small>{% endif %}</th>
             {% for cell in row.cells %}
             <td{% if cell.shade %} class="{{ cell.shade }}"{% endif %}>{{ cell.text }}</td>
             {% endfor %}
           </tr>
+          {% if row.comments %}
+          {{ period_comment_row(comments_id, row.comments, category_labels, 1 + row.cells | length, shown_days_max) }}
+          {% endif %}
           {% endfor %}
         </tbody>
       </table>
       <script src="{{ url_for('static', filename='pointed_column.js') }}"></script>
-      {% if saved_day %}
-      <script src="{{ url_for('static', filename='saved_comment.js') }}"></script>
-      {% endif %}
+      <script src="{{ url_for('static', filename='comments.js') }}"></script>
       {% endif %}
 {% endblock %}

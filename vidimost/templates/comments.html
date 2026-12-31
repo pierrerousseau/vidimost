@@ -1,0 +1,48 @@
+{% set signs = {"positive": "+", "negative": "−"} %}
+{# Le texte masqué dit à un lecteur d'écran ce que comptent les deux nombres. #}
+{% macro comment_button(row_id, name, counts, labels) -%}
+<button type="button" class="comments-button" aria-expanded="false" aria-controls="{{ row_id }}"><span class="visually-hidden">Commentaires de {{ name }}, </span>
+{%- for category, label in labels.items() %}<span class="visually-hidden">{{ label }} : </span>{{ signs[category] }}{{ counts[category] }}{% if not loop.last %} {% endif %}{% endfor %}</button>
+{%- endmacro %}
+{% macro period_comment_button(row_id, name, comments, labels) -%}
+{%- set positive_count = comments.positive | map(attribute="days") | map("length") | sum %}
+{%- set negative_count = comments.negative | map(attribute="days") | map("length") | sum %}
+{{- comment_button(row_id, name, {"positive": positive_count, "negative": negative_count}, labels) }}
+{%- endmacro %}
+{% macro day_links(days) -%}
+{%- for day in days %}<a href="{{ url_for('show_day', day_text=day) }}">{{ day }}</a>{% if not loop.last %}, {% endif %}{% endfor %}
+{%- endmacro %}
+{% macro repeated_comment(comment, shown_days_max) -%}
+{%- set count = comment.days | length %}
+{%- set heading %}<span class="comment">{{ comment.text }}</span> <small>{{ count }} journée{% if count > 1 %}s{% endif %}</small>{% endset %}
+{%- if count > shown_days_max %}<details><summary>{{ heading }}</summary>{{ day_links(comment.days) }}</details>
+{%- else %}{{ heading }}<br>{{ day_links(comment.days) }}{% endif %}
+{%- endmacro %}
+{# L'appelant dit comment écrire chaque commentaire. #}
+{% macro comment_row(row_id, comments, labels, column_count) -%}
+<tr id="{{ row_id }}" class="comments" hidden>
+            <td colspan="{{ column_count }}">
+              <div><div class="comment-lists">
+                {% for category, label in labels.items() if comments[category] %}
+                <section>
+                  <h2>{{ label }}</h2>
+                  <ul>
+                    {% for comment in comments[category] %}
+                    <li>{{ caller(comment) }}</li>
+                    {% endfor %}
+                  </ul>
+                </section>
+                {% endfor %}
+              </div></div>
+            </td>
+          </tr>
+{%- endmacro %}
+{% macro period_comment_row(row_id, comments, labels, column_count, shown_days_max) -%}
+{%- call(comment) comment_row(row_id, comments, labels, column_count) %}{{ repeated_comment(comment, shown_days_max) }}{% endcall %}
+{%- endmacro %}
+{% macro day_comment_button(row_id, day, comments, labels) -%}
+{{ comment_button(row_id, day, {"positive": comments.positive | length, "negative": comments.negative | length}, labels) }}
+{%- endmacro %}
+{% macro day_comment_row(row_id, comments, labels, column_count) -%}
+{%- call(comment) comment_row(row_id, comments, labels, column_count) %}<span class="comment">{{ comment }}</span>{% endcall %}
+{%- endmacro %}

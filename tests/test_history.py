@@ -6,14 +6,10 @@ import pytest
 from tests.ods import Value, make_ods
 from vidimost.errors import SpreadsheetError
 from vidimost.history import (
-    DayHistory,
-    PeriodHistory,
+    History,
     format_column,
-    parse_days,
     parse_history,
-    parse_periods,
 )
-from vidimost.repository import PeriodType
 from vidimost.spreadsheet import read_sheets
 
 TODAY = date(2026, 3, 15)
@@ -26,12 +22,12 @@ def parse_rows(
     *rows: Sequence[Value],
     groups: Sequence[Value] = GROUPS,
     names: Sequence[Value] = NAMES,
-) -> DayHistory:
+) -> History:
     file = make_ods({"jours": [groups, names, *rows]})
-    return parse_days(read_sheets(file, ["jours"])["jours"], TODAY)
+    return parse_history(read_sheets(file, ["jours"])["jours"], TODAY)
 
 
-def parse_column(*values: Value) -> DayHistory:
+def parse_column(*values: Value) -> History:
     """Une seule mesure, « sport / pas », avec une valeur par jour de mars."""
     rows = ([date(2026, 3, day), value] for day, value in enumerate(values, start=1))
     return parse_rows(
@@ -262,104 +258,3 @@ def test_ambiguous_header_is_refused(
     with pytest.raises(SpreadsheetError) as raised:
         _ = parse_rows(groups=groups, names=names)
     assert str(raised.value) == message
-
-
-def parse_period_rows(sheet_name: str, *rows: Sequence[Value]) -> PeriodHistory:
-    header = [[None, "sport", "commentaire"], ["période", "pas"]]
-    sheets = read_sheets(make_ods({sheet_name: [*header, *rows]}), [sheet_name])
-    return parse_periods(sheets[sheet_name], sheet_name)
-
-
-@pytest.mark.parametrize(
-    ("sheet_name", "period_type", "period", "start_day"),
-    [
-        # Le premier lundi de 2024 est le 1er janvier : l'année en compte 53.
-        ("semaines", "week", "2024//01", date(2024, 1, 1)),
-        ("semaines", "week", "2024//53", date(2024, 12, 30)),
-        ("semaines", "week", "2025//01", date(2025, 1, 6)),
-        ("semaines", "week", "2025//52", date(2025, 12, 29)),
-        ("semaines", "week", "2026//01", date(2026, 1, 5)),
-        ("mois", "month", "2025//03", date(2025, 3, 1)),
-        ("mois", "month", "2025//12", date(2025, 12, 1)),
-    ],
-)
-def test_comment_goes_to_the_period_of_the_sheet(
-    sheet_name: str, period_type: PeriodType, period: str, start_day: date
-) -> None:
-    assert parse_period_rows(sheet_name, [period, 7500, " vacances "]) == {
-        "comments": [
-            {"period_type": period_type, "start_day": start_day, "comment": "vacances"}
-        ],
-        "rejections": [],
-    }
-
-
-def test_period_without_comment_and_summaries_are_ignored() -> None:
-    history = parse_period_rows(
-        "mois", ["2025//03", "#DIV/0!"], ["2025//04", 3, "-"], ["2025//13", 3]
-    )
-    assert history == {"comments": [], "rejections": []}
-
-
-@pytest.mark.parametrize(
-    ("sheet_name", "period", "expected_moment", "reason"),
-    [
-        ("semaines", "2025//53", "2025//53", "Cette période n'existe pas."),
-        ("semaines", "2025//00", "2025//00", "Cette période n'existe pas."),
-        ("semaines", "9999//99", "9999//99", "Cette période n'existe pas."),
-        ("mois", "2025//13", "2025//13", "Cette période n'existe pas."),
-        ("mois", "0000//01", "0000//01", "Cette période n'existe pas."),
-        ("mois", "mars 2025", "mars 2025", "La période de la ligne est illisible."),
-        ("mois", None, "ligne 3", "La ligne n'a pas de période."),
-    ],
-)
-def test_comment_of_an_unusable_period_is_listed(
-    sheet_name: str, period: Value, expected_moment: str, reason: str
-) -> None:
-    assert parse_period_rows(sheet_name, [period, None, "vacances"]) == {
-        "comments": [],
-        "rejections": [
-            {
-                "moment": expected_moment,
-                "column": f"{sheet_name} / commentaire",
-                "content": "vacances",
-                "reason": reason,
-            }
-        ],
-    }
-
-
-def test_error_in_a_period_comment_is_listed() -> None:
-    history = parse_period_rows("mois", ["2025//03", None, "#VALUE!"])
-    assert history["comments"] == []
-    assert history["rejections"][0]["reason"] == (
-        "La case contient une erreur de calcul du tableur."
-    )
-
-
-def test_period_sheet_needs_its_comment_column() -> None:
-    sheets = read_sheets(make_ods({"mois": [[None, "sport"]]}), ["mois"])
-    with pytest.raises(SpreadsheetError, match="manque dans l'onglet « mois »"):
-        _ = parse_periods(sheets["mois"], "mois")
-
-
-def test_history_gathers_the_three_sheets() -> None:
-    header = [[None, "sport", "commentaire"], ["période", "pas"]]
-    file = make_ods(
-        {
-            "jours": [*header, [DAY, 7500, "jour de marche"], [DAY, "a"]],
-            "semaines": [*header, ["2026//10", None, "vacances"]],
-            "mois": [*header, ["2026//03", None, "mer"], ["2026//13", None, "ski"]],
-        }
-    )
-    history = parse_history(read_sheets(file, ["jours", "semaines", "mois"]), TODAY)
-    assert [measure["name"] for measure in history["measures"]] == ["pas"]
-    assert history["day_comments"] == [(DAY, ["jour de marche"])]
-    assert [comment["comment"] for comment in history["period_comments"]] == [
-        "vacances",
-        "mer",
-    ]
-    assert [rejection["column"] for rejection in history["rejections"]] == [
-        "sport / pas",
-        "mois / commentaire",
-    ]

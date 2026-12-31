@@ -34,7 +34,6 @@ from vidimost.repository import (
     list_groups,
     list_measures,
     list_number_values,
-    list_period_comments,
     list_period_results,
     list_periods,
     list_summary_choices,
@@ -45,7 +44,6 @@ from vidimost.repository import (
     update_color_choices,
     update_daily_entry,
     update_measure_settings,
-    update_period_comment,
     update_summary_choices,
 )
 
@@ -338,40 +336,6 @@ def test_update_daily_entry_saves_all_or_nothing(
             },
         )
     assert read_daily_entry(filled_connection, day) == before
-
-
-def test_update_period_comment_changes_only_this_period(
-    connection: sqlite3.Connection,
-) -> None:
-    # Le 1er janvier 2024 est un lundi : trois périodes commencent ce jour-là.
-    day, next_monday = date(2024, 1, 1), date(2024, 1, 8)
-    update_period_comment(connection, "week", day, "semaine")
-    update_period_comment(connection, "month", day, "mois")
-    update_period_comment(connection, "year", day, "année")
-    update_period_comment(connection, "week", next_monday, "semaine suivante")
-    update_period_comment(connection, "month", day, "un\ndeux")
-    others = {("year", day): "année", ("week", next_monday): "semaine suivante"}
-    assert list_period_comments(connection) == {
-        ("week", day): "semaine",
-        ("month", day): "un\ndeux",
-        **others,
-    }
-    update_period_comment(connection, "week", day, None)
-    # Effacer un commentaire absent ne change rien.
-    update_period_comment(connection, "week", day, None)
-    assert list_period_comments(connection) == {("month", day): "un\ndeux", **others}
-    assert not connection.in_transaction
-
-
-def test_update_period_comment_saves_all_or_nothing(
-    connection: sqlite3.Connection,
-) -> None:
-    monday = date(2024, 1, 1)
-    update_period_comment(connection, "week", monday, "semaine")
-    # La base refuse un texte vide, une fois l'ancien commentaire retiré.
-    with pytest.raises(sqlite3.IntegrityError):
-        update_period_comment(connection, "week", monday, "")
-    assert list_period_comments(connection) == {("week", monday): "semaine"}
 
 
 def test_list_summary_choices_covers_every_number_measure(
@@ -1038,7 +1002,7 @@ def test_mean_close_to_zero_is_not_blurred_by_binary_rounding(
 
 def read_everything(connection: sqlite3.Connection) -> list[list[tuple[object, ...]]]:
     tables = ("measure_group", "measure", "measure_summary")
-    tables += ("daily_entry", "daily_comment", "daily_value", "period_comment")
+    tables += ("daily_entry", "daily_comment", "daily_value")
     return [
         read_table(connection, f"SELECT * FROM {table} ORDER BY 1") for table in tables
     ]

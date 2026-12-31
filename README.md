@@ -2,7 +2,7 @@
 
 Vidimost conserve des données relevées chaque jour (sommeil, météo, sport…), calcule leurs résumés par semaine, par mois et par année, et montre leur évolution. Il s'utilise dans le navigateur. Le programme et les données restent sur votre machine.
 
-Vidimost permet de créer, de modifier, d'ordonner et de supprimer ses groupes et ses mesures, d'importer l'historique d'un tableur, de saisir, de commenter et de corriger ses journées, de consulter leurs résumés, de commenter une semaine, un mois ou une année, et de voir l'évolution d'une mesure. Les [specs](docs/specs/README.md) décrivent chaque fonction en détail.
+Vidimost permet de créer, de modifier, d'ordonner et de supprimer ses groupes et ses mesures, d'importer l'historique d'un tableur, de saisir, de commenter et de corriger ses journées, de consulter leurs résumés et leurs commentaires, et de voir l'évolution d'une mesure. Les [specs](docs/specs/README.md) décrivent chaque fonction en détail.
 
 ## Installer
 
@@ -29,6 +29,8 @@ La page n'est accessible que depuis cette machine.
 En bas de la page « Journée », notez vos commentaires dans deux listes, « Positif » et « Négatif », avec un commentaire par ligne. Les deux sont facultatives. Dans ces champs, `Entrée` va à la ligne : passez à l'autre liste avec `Tab`, et enregistrez avec `Ctrl+Entrée`.
 
 Pour changer un commentaire de liste, déplacez sa ligne dans l'autre champ. Une ligne vide est ignorée, et un commentaire répété dans la même liste n'est gardé qu'une fois. Une virgule fait partie du commentaire : elle ne le découpe pas.
+
+Vos commentaires se retrouvent aussi dans les tableaux de la page « Résumés », comme expliqué dans « [Consulter les résumés](#consulter-les-résumés) ».
 
 ## Modifier les mesures
 
@@ -80,13 +82,11 @@ Les semaines vont du lundi au dimanche et suivent la norme ISO 8601 : la semaine
 
 Le lien « Jours » montre les valeurs de chaque journée, telles que vous les avez saisies, une année à la fois. Toutes les mesures de type nombre y figurent, même sans résumé choisi. Cliquez sur une date pour corriger sa journée.
 
-## Commenter une période
+À côté d'une période ou d'une journée commentée, un bouton comme « +3 −12 » indique le nombre de commentaires positifs et négatifs. Cliquez dessus pour les lire sous la ligne, et de nouveau pour les masquer. Plusieurs lignes peuvent rester ouvertes.
 
-Dans « Résumés », cliquez sur une semaine, un mois ou une année pour noter ce qui explique ses résultats. `Entrée` va à la ligne et `Ctrl+Entrée` enregistre : le tableau réapparaît à la ligne de cette période. Pour effacer un commentaire, videz le champ et enregistrez.
+Une semaine, un mois ou une année réunit les commentaires de ses journées. Un texte qui revient n'y figure qu'une fois, avec son nombre de journées et leurs dates, les plus fréquents en premier. Au-delà de 7 journées, cliquez sur le texte pour voir les dates. Deux textes différents, même d'une majuscule, restent séparés.
 
-Les commentaires, y compris ceux repris du tableur, sont dans la colonne « Commentaire », qui n'apparaît que si au moins un résumé est choisi.
-
-Seule une période qui a au moins une journée enregistrée peut être commentée. Si elle perd toutes ses journées, son commentaire est gardé sans être affiché, et réapparaît avec la première journée enregistrée de nouveau.
+Pour corriger un commentaire, cliquez sur la date de sa journée.
 
 ## Voir l'évolution d'une mesure
 
@@ -98,14 +98,15 @@ Passez la souris sur le graphique pour lire la date et la valeur exacte du point
 
 ## Importer un tableur
 
-La page « Importer » reprend l'historique d'un fichier `.ods`, qui doit avoir trois onglets :
+La page « Importer » reprend l'historique d'un fichier `.ods`. Elle ne lit que son onglet `jours`, qui doit avoir :
 
-- `jours` : les groupes sur la ligne 1, les mesures sur la ligne 2, puis une journée par ligne, avec sa date dans la première colonne ;
-- `semaines` et `mois` : la période dans la première colonne, comme `2025//03`, à partir de la ligne 3. Seuls les commentaires sont repris. La semaine `2025//03` commence le troisième lundi de 2025.
+- les groupes sur la ligne 1 et les mesures sur la ligne 2 ;
+- une journée par ligne, à partir de la ligne 3, avec sa date dans la première colonne ;
+- une colonne `commentaire`, nommée sur la ligne 1 ou 2.
 
-Chaque onglet a une colonne `commentaire`, nommée sur la ligne 1 ou 2. Une case vide ou un tiret (`-`) compte comme une absence de valeur.
+Une case vide ou un tiret (`-`) compte comme une absence de valeur.
 
-Dans l'onglet `jours`, les virgules et les retours à la ligne séparent les commentaires : « Lyon, genou » en donne deux. Le tableur ne dit pas s'ils sont positifs ou négatifs, donc ils arrivent tous dans « Positif », et vous pouvez ensuite les changer de liste. Si une journée a déjà des commentaires dans Vidimost, l'import n'y ajoute rien et liste ceux qui n'y sont pas.
+Les virgules et les retours à la ligne séparent les commentaires : « Lyon, genou » en donne deux. Le tableur ne dit pas s'ils sont positifs ou négatifs, donc ils arrivent tous dans « Positif », et vous pouvez ensuite les changer de liste. Si une journée a déjà des commentaires dans Vidimost, l'import n'y ajoute rien et liste ceux qui n'y sont pas.
 
 Vidimost crée les groupes et les mesures qui manquent. Il reconnaît une mesure à son groupe et à son nom : si vous changez l'un des deux dans Vidimost, changez-le aussi dans le tableur, sinon le prochain import créera la mesure en double.
 
@@ -138,6 +139,8 @@ Vos données sont d'abord copiées dans le même dossier, par exemple dans `data
 Vidimost n'efface jamais ces copies : supprimez-les quand vous n'en avez plus besoin. Elles ne remplacent pas une copie gardée ailleurs, car elles disparaissent avec le dossier.
 
 La version qui ajoute les listes « Positif » et « Négatif » découpe vos anciens commentaires de journée comme le fait l'import, et les place tous dans « Positif ».
+
+La version qui réunit les commentaires des journées dans les résumés efface ceux que vous aviez écrits pour une semaine, un mois ou une année. La copie les contient encore.
 
 ### Revenir à une copie
 

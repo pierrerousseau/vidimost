@@ -424,8 +424,9 @@ main:has(.summary-table) {
 .shade-20 { --extreme-share: 100%; }
 /* La ligne et la colonne sous la souris sont entourées par des ombres intérieures, qui
    ne changent ni le fond ni la taille des cases. Une case peut porter les deux contours,
-   et leurs extrémités. « 0 0 » est une ombre invisible. */
-.summary-table :is(tbody tr:hover > *, .pointed) {
+   et leurs extrémités. « 0 0 » est une ombre invisible. Une ligne de commentaires n'a pas
+   de contour. */
+.summary-table :is(tbody tr:not(.comments):hover > *, .pointed) {
   box-shadow:
     var(--row-edges, 0 0), var(--row-end, 0 0), var(--column-edges, 0 0),
     var(--column-end, 0 0);
@@ -456,7 +457,7 @@ main:has(.summary-table) {
   --cell-line: var(--field-border);
   --column-end: inset 0 2px var(--ink);
 }
-.summary-table tbody tr:last-child .pointed {
+.summary-table tbody tr:nth-last-child(1 of :not(.comments)) .pointed {
   --column-end: inset 0 -2px var(--ink);
 }
 .summary-table thead {
@@ -467,7 +468,7 @@ main:has(.summary-table) {
 .summary-table thead th {
   background: var(--heading);
 }
-.summary-table thead :is(tr:last-child th, .period, .comment) {
+.summary-table thead :is(tr:last-child th, .period) {
   border-bottom-color: var(--field-border);
 }
 .summary-table .period {
@@ -480,22 +481,56 @@ main:has(.summary-table) {
   border-right: 1px solid var(--field-border);
   text-align: left;
 }
-/* Sans cette marge, une ligne atteinte par son adresse, ou une date atteinte avec
-   Maj+Tab, se cacherait sous les titres. */
-.summary-table :is(tbody tr, .period a) {
+/* Sans cette marge, un élément atteint avec Maj+Tab se cacherait sous les titres. */
+.summary-table tbody :is(a, button, summary) {
   scroll-margin-top: 6rem;
 }
-/* Un long texte passe à la ligne, au lieu d'éloigner les résumés de leur période. */
-.summary-table .comment {
-  box-sizing: border-box;
-  min-width: 14rem;
-  max-width: 14rem;
-  overflow-wrap: anywhere;
-  text-align: left;
-  white-space: pre-wrap;
+/* Assez petit pour ne pas agrandir la ligne, assez haut pour être visé facilement. */
+.summary-table .comments-button {
+  min-height: 1.5rem;
+  padding: 0 0.4rem;
+  font-size: 0.8rem;
 }
-.summary-table [role="status"] {
+.summary-table .comments-button[aria-expanded="true"] {
+  background: var(--ink);
+  color: var(--page);
+}
+.summary-table .comments td {
+  padding: 0.5rem;
+  text-align: left;
+  white-space: normal;
+}
+/* Les commentaires restent visibles quand la page défile vers la droite, et ne changent
+   pas la largeur des colonnes : leur bloc n'en demande aucune à sa case. */
+.comments td > div {
+  contain: inline-size;
+}
+.comment-lists {
+  position: sticky;
+  left: 1rem;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(18rem, 100%), 1fr));
+  gap: 0.5rem 2rem;
+  width: min(60rem, 100vw - 5rem);
+}
+.comment-lists h2 {
   margin: 0;
+  font-size: 1rem;
+}
+.comment-lists ul {
+  margin: 0;
+  padding-left: 1.25rem;
+}
+/* Une date coupée à son tiret serait difficile à lire. */
+.comment-lists :is(a, small) {
+  white-space: nowrap;
+}
+.comment-lists summary {
+  cursor: pointer;
+}
+.comment {
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
 }
 .summary-table .spanning {
   border-left: 1px solid;

@@ -89,15 +89,3 @@ CREATE TABLE daily_value (
     )
 ) STRICT, WITHOUT ROWID;
 CREATE INDEX daily_value_day_idx ON daily_value (day);
-
-CREATE TABLE period_comment (
-    period_type  TEXT NOT NULL CHECK (period_type IN ('week', 'month', 'year')),
-    start_day    TEXT NOT NULL CHECK (start_day IS date(start_day)),
-    comment      TEXT NOT NULL CHECK (comment <> ''),
-    PRIMARY KEY (period_type, start_day),
-    CHECK (
-        (period_type = 'week' AND strftime('%w', start_day) = '1')
-        OR (period_type = 'month' AND strftime('%d', start_day) = '01')
-        OR (period_type = 'year' AND strftime('%m-%d', start_day) = '01-01')
-    )
-) STRICT, WITHOUT ROWID;

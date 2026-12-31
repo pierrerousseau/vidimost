@@ -2,7 +2,7 @@
 
 Statut : validé · Mis à jour le 2026-12-31
 
-S'appuie sur le [MCD](mcd.md) et le [dictionnaire de données](dd.md). Le script est dans [schema.sql](schema.sql), qui contient encore les commentaires de période : voir l'[évolution à appliquer](#évolution-à-appliquer).
+S'appuie sur le [MCD](mcd.md) et le [dictionnaire de données](dd.md). Le script est dans [schema.sql](schema.sql).
 
 SGBD : SQLite 3.37 ou plus ([ADR-0004](../adr/0004-stocker-les-donnees-dans-sqlite.md)), en SQL direct ([ADR-0006](../adr/0006-acceder-aux-donnees-en-sql-direct.md)).
 
@@ -129,16 +129,6 @@ Valeurs codées :
 - Enregistrer « blanc » comme `NULL` : c'est l'absence de couleur.
 - Calculer les échelles et les nuances à l'affichage, à partir des couleurs, des seuils et des valeurs.
 - Calculer le numéro ISO d'une semaine en Python : SQLite ne le fournit qu'à partir de la version 3.46. Le lundi d'une semaine s'obtient en SQL avec `date(day, 'weekday 0', '-6 days')`.
-
-## Évolution à appliquer
-
-`schema.sql` et la migration changeront ensemble, avec le code : un test exige qu'ils donnent les mêmes tables ([ADR-0006](../adr/0006-acceder-aux-donnees-en-sql-direct.md)). Cette section disparaîtra alors.
-
-Les commentaires de période seront retirés avec la spec « Lire les commentaires des journées dans les résumés » (EX-09, retirée). Les commentaires enregistrés sont effacés avec la table, comme décidé par le développeur : la copie faite par `update-database` les contient encore.
-
-```sql
-DROP TABLE period_comment;
-```
 
 ## Vérifications
 

@@ -2,9 +2,10 @@
 
 - **Statut :** Contrôlée
 - **Issue :** à créer
-- **Mis à jour le :** 2026-12-27
+- **Mis à jour le :** 2026-12-31
 - **Références :** `EX-07` ([PRD](../prd/produit.md)), [ADR-0003](../adr/0003-servir-l-interface-avec-flask.md), [ADR-0005](../adr/0005-ecrire-l-interface-en-html-avec-peu-de-javascript.md), [ADR-0006](../adr/0006-acceder-aux-donnees-en-sql-direct.md), [dictionnaire de données](../datamodel/dd.md), [MCC](../datamodel/mcc.md)
 - **Dépend de :** [Créer ses groupes et ses mesures](creer-mesures.md)
+- **Modifiée par :** [Commenter une journée en positif et en négatif](commenter-journee.md) : le commentaire d'une journée est découpé et placé dans « Positif » ; [Lire les commentaires des journées dans les résumés](lire-commentaires-resumes.md) : seul l'onglet `jours` est exigé et lu, donc `CA-5` et `CA-6` ne s'appliquent plus.
 
 ## User story
 
