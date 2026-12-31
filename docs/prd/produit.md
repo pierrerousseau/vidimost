@@ -1,6 +1,6 @@
 # PRD : Vidimost
 
-Statut : validé · Mis à jour le 2026-12-28
+Statut : validé · Mis à jour le 2026-12-31
 
 ## Résumé
 
@@ -45,7 +45,7 @@ Une personne seule, qui pratique le suivi de soi (*quantified self*), saisit ses
 - Saisie et correction d'une journée
 - Résumés automatiques par semaine, par mois et par année
 - Visualisation de l'évolution
-- Commentaires sur une journée ou une période
+- Commentaires positifs et négatifs sur une journée, réunis dans les résumés
 - Reprise de l'historique du tableur
 - Couleurs des valeurs hautes et basses dans les tableaux
 
@@ -59,7 +59,7 @@ Ces deux étapes auront leur propre PRD. Elles supposent un historique fiable, q
 ### Hors périmètre
 
 - **Plusieurs utilisateurs** : le produit s'adresse à une personne seule.
-- **Onglets d'archives du tableur** : plus anciens et organisés autrement, ils ne sont pas repris. Seul l'onglet quotidien actuel l'est, avec les commentaires de semaine et de mois.
+- **Onglets d'archives du tableur** : plus anciens et organisés autrement, ils ne sont pas repris. Seul l'onglet quotidien actuel l'est.
 
 ## Exigences
 
@@ -86,7 +86,8 @@ En tant que personne qui suit ses données, je veux enregistrer les valeurs d'un
 
 Critères d'acceptation :
 
-- Je peux saisir toutes les données suivies d'une journée, ainsi qu'un commentaire libre.
+- Je peux saisir toutes les données suivies d'une journée.
+- Je peux aussi noter des commentaires libres dans deux listes, l'une pour le positif et l'autre pour le négatif. Chaque liste est facultative et peut en contenir plusieurs.
 - Je peux enregistrer une journée incomplète et la compléter plus tard.
 - Une journée future est refusée.
 - Une valeur absente reste distincte de zéro.
@@ -142,7 +143,8 @@ Critères d'acceptation :
 
 - Toutes les journées de l'onglet quotidien du tableur sont présentes après l'import, avec leurs valeurs et leurs commentaires.
 - Un tiret (`-`) ou une case vide est repris comme une absence de valeur.
-- Les commentaires de semaine et de mois sont repris et rattachés aux mêmes dates que dans le tableur, dont la numérotation des semaines diffère de la norme ISO.
+- Dans le commentaire d'une journée, les éléments séparés par des virgules ou des retours à la ligne deviennent des commentaires distincts. Le tableur ne dit pas s'ils sont positifs ou négatifs : ils sont placés dans la liste positive, et je peux ensuite les changer de liste.
+- Retiré le 2026-12-31 : reprendre les commentaires de semaine et de mois. Une période n'a plus de commentaire propre (EX-09).
 - Les valeurs qui n'ont pas pu être reprises sont listées, avec leur date et leur raison.
 - Sur une année complète, les résumés de Vidimost et ceux du tableur sont identiques, ou l'écart est expliqué, par exemple par une erreur de plage du tableur.
 
@@ -156,14 +158,9 @@ Critères d'acceptation :
 - La progression est la dernière valeur de la période moins la dernière valeur connue avant son début : de 1 200 à 1 230, le résumé affiche +30.
 - Sans valeur antérieure ou sans valeur dans la période, le résumé indique qu'il n'y a pas de résultat.
 
-### EX-09 : Commenter une période (important)
+### EX-09 : Commenter une période (retirée)
 
-En tant que personne qui suit ses données, je veux ajouter un commentaire à une semaine, un mois ou une année afin de noter ce qui explique ses résultats.
-
-Critères d'acceptation :
-
-- Je peux écrire, modifier et effacer un commentaire sur toute période résumée.
-- Le commentaire est affiché avec le résumé de la période.
+Retirée le 2026-12-31 : un commentaire ne s'écrit plus que sur une journée (EX-02), et les périodes réunissent ceux de leurs journées (EX-11). Cette exigence permettait d'écrire, de modifier et d'effacer un commentaire sur une semaine, un mois ou une année, et de le voir avec son résumé. Les commentaires de période déjà enregistrés étaient des essais : ils ne sont pas conservés.
 
 ### EX-10 : Colorer les valeurs hautes et basses (important)
 
@@ -182,6 +179,18 @@ Critères d'acceptation :
 - La progression garde les couleurs de la donnée, mais elle a sa propre échelle, commune aux semaines, aux mois et aux années. Cette échelle suit toujours les progressions, même si celle de la donnée est fixée par des nombres.
 - Une absence de valeur n'est pas colorée, et se distingue de zéro.
 - Retiré le 2026-12-28 : reprendre les règles de couleur du tableur. Les couleurs ont été choisies dans Vidimost avant que cette reprise existe, donc elle n'apporterait plus rien.
+
+### EX-11 : Retrouver les commentaires des journées dans les résumés (important)
+
+En tant que personne qui suit ses données, je veux retrouver dans les résumés les commentaires positifs et négatifs des journées afin de comprendre les résultats d'une période sans surcharger le tableau.
+
+Critères d'acceptation :
+
+- Chaque semaine, mois et année réunit les commentaires de toutes ses journées, sans action de ma part. Les positifs et les négatifs restent séparés.
+- Les commentaires sont masqués à l'ouverture du tableau. Un clic sur une période affiche les siens sous sa ligne.
+- Chaque commentaire porte la date de sa journée, qui mène à cette journée.
+- Dans le tableau des valeurs jour par jour, un clic affiche de la même façon les commentaires d'une journée.
+- Une période ou une journée sans commentaire n'a rien à afficher.
 
 ## Contraintes
 

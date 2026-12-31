@@ -1,6 +1,6 @@
 # Modèle conceptuel de communication
 
-Statut : validé · Mis à jour le 2026-12-28
+Statut : validé · Mis à jour le 2026-12-31
 
 S'appuie sur le [dictionnaire de données](dd.md) et le [PRD](../prd/produit.md).
 
@@ -39,7 +39,6 @@ flowchart LR
     G -->|"retrait de mesure"| H
     H -->|"compte rendu de reprise"| G
     H -->|"journée"| G
-    H -->|"commentaire de période"| G
     G -->|"détail de journée"| L
     G -->|"résumé de période"| L
     G -->|"évolution de mesure"| L
@@ -80,7 +79,7 @@ Ce que l'historien doit renseigner chaque jour, et dans quel ordre.
 
 #### compte rendu de reprise (Historien, Gérant)
 
-Si une valeur existe déjà pour la même mesure et la même journée, elle est conservée. Celle du tableur ne figure parmi les rejets que si elle est différente. La même règle vaut pour les commentaires.
+Si une valeur existe déjà pour la même mesure et la même journée, elle est conservée. Celle du tableur ne figure parmi les rejets que si elle est différente. Pour les commentaires, la règle porte sur la journée entière : si elle en a déjà au moins un, aucun n'est ajouté, et seuls ceux du tableur absents de ses deux listes figurent parmi les rejets.
 
 - rejet-import (calculée), un par valeur ou commentaire du tableur non repris
 
@@ -88,19 +87,15 @@ Si une valeur existe déjà pour la même mesure et la même journée, elle est 
 
 #### journée (Historien, Gérant)
 
-Le même message sert à la saisie, à la correction d'une journée passée (EX-03) et à la reprise du tableur (EX-07). Il peut être incomplet.
+Le même message sert à la saisie, à la correction d'une journée passée (EX-03) et à la reprise du tableur (EX-07). Il peut être incomplet. Le tableur ne donne pas la catégorie d'un commentaire : à la reprise, elle est toujours « positif ».
 
 - date-journée
 - id-mesure
 - valeur-nombre
 - valeur-texte
-- commentaire-journée
-
-#### commentaire de période (Historien, Gérant)
-
-- type-période
-- début-période
-- commentaire-période
+- texte-commentaire, aucun, un ou plusieurs par catégorie-commentaire
+- catégorie-commentaire
+- ordre-commentaire
 
 ### présenter l'historique
 
@@ -113,7 +108,7 @@ Le même message sert à la saisie, à la correction d'une journée passée (EX-
 - valeur-nombre
 - valeur-texte
 - nuance-case (calculée), une par valeur-nombre, d'après les couleurs de la mesure et son échelle-mesure (calculée)
-- commentaire-journée
+- texte-commentaire, par catégorie-commentaire et selon ordre-commentaire
 
 ### présenter un bilan
 
@@ -121,8 +116,8 @@ Le même message sert à la saisie, à la correction d'une journée passée (EX-
 
 Le gérant choisit les résumés de chaque mesure, et leur présentation, couleurs comprises (EX-10).
 
-- type-période
-- début-période
+- type-période (calculée)
+- début-période (calculée)
 - fin-période (calculée)
 - libellé-période (calculée), formé pour une semaine de année-semaine (calculée) et numéro-semaine (calculée)
 - période-incomplète (calculée)
@@ -140,7 +135,7 @@ Le gérant choisit les résumés de chaque mesure, et leur présentation, couleu
 - seuil-bas, seuil-milieu et seuil-haut, dont se déduit l'échelle-mesure (calculée)
 - échelle-progression (calculée), pour la seule progression
 - nuance-case (calculée), une par résultat
-- commentaire-période
+- commentaires-période (calculée), chacun avec sa date-journée et sa catégorie-commentaire
 
 #### évolution de mesure (Gérant, Lecteur)
 

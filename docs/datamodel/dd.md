@@ -1,6 +1,6 @@
 # Dictionnaire de données
 
-Statut : validé · Mis à jour le 2026-12-28
+Statut : validé · Mis à jour le 2026-12-31
 
 S'appuie sur le [PRD](../prd/produit.md) et sur la structure du tableur actuel. Les exemples sont fictifs.
 
@@ -10,32 +10,31 @@ S'appuie sur le [PRD](../prd/produit.md) et sur la structure du tableur actuel. 
 
 | Mnémonique | Description | Type | Format | Divers | Exemple |
 |---|---|---|---|---|---|
-| commentaire-journée | commentaire libre sur la journée | texte | - | facultatif, donnée personnelle | jour de marche |
-| commentaire-période | commentaire libre sur la période | texte | - | facultatif, donnée personnelle | semaine de vacances |
+| catégorie-commentaire | liste dans laquelle le commentaire est noté | texte | - | « positif » ou « négatif », modifiable | négatif |
 | couleur-basse | teinte des valeurs basses d'une mesure dans les tableaux | texte | - | « rouge », « orange », « jaune », « vert », « bleu » ou « gris » ; facultatif, seulement pour un nombre ; son absence est présentée comme « blanc » | rouge |
 | couleur-haute | teinte des valeurs hautes d'une mesure dans les tableaux | texte | - | mêmes choix que couleur-basse ; facultatif, seulement pour un nombre | vert |
 | couleur-milieu | teinte des valeurs du milieu d'une mesure dans les tableaux | texte | - | mêmes choix que couleur-basse ; facultatif, seulement pour un nombre | vert |
 | date-journée | jour auquel se rapportent les valeurs | date | AAAA-MM-JJ | unique | 2026-03-14 |
-| début-période | premier jour de la période | date | AAAA-MM-JJ | un lundi pour une semaine, le 1er pour un mois, le 1er janvier pour une année | 2026-03-09 |
 | id-groupe | identifiant d'un groupe de mesures | entier | - | séquentiel, unique | 4 |
 | id-mesure | identifiant d'une mesure | entier | - | séquentiel, unique | 12 |
 | mesure-suivie | la mesure est proposée à la saisie | booléen | - | « faux » quand on cesse de la suivre, sans effacer ses valeurs | vrai |
 | nom-groupe | nom d'un groupe de mesures | texte | 50 car. max | unique, modifiable | sport |
 | nom-mesure | nom d'une mesure | texte | 50 car. max | unique dans son groupe, modifiable | pas |
 | nombre-décimales | décimales affichées dans les résumés | entier | - | 0 ou plus, seulement pour un nombre | 1 |
+| ordre-commentaire | place du commentaire dans sa liste, pour une journée | entier | - | positif, suit l'ordre de saisie | 2 |
 | ordre-groupe | place du groupe dans le formulaire de saisie | entier | - | positif, modifiable | 2 |
 | ordre-mesure | place de la mesure dans son groupe | entier | - | positif, modifiable | 3 |
 | seuil-bas | nombre à partir duquel, en descendant, la couleur-basse est la plus marquée | décimal | - | facultatif, seulement pour un nombre, peut être négatif ; inférieur aux deux autres seuils | 4 |
 | seuil-haut | nombre à partir duquel, en montant, la couleur-haute est la plus marquée | décimal | - | facultatif, seulement pour un nombre, peut être négatif ; supérieur aux deux autres seuils | 9 |
 | seuil-milieu | nombre qui sert de milieu entre les valeurs basses et hautes | décimal | - | facultatif, seulement pour un nombre, peut être négatif ; entre les deux autres seuils | 7.5 |
+| texte-commentaire | commentaire libre sur une journée | texte | - | une seule ligne, unique dans sa liste pour une même journée, donnée personnelle | jour de marche |
 | type-mesure | nature des valeurs de la mesure | texte | - | « nombre » ou « texte », figé dès qu'une valeur existe | nombre |
-| type-période | sorte de période | texte | - | « semaine », « mois » ou « année » | semaine |
 | type-résumé | résumé à calculer pour une mesure | texte | - | « moyenne », « minimum », « maximum », « moyenne pondérée » ou « progression » ; plusieurs possibles par mesure, aucun pour un texte | moyenne |
 | unité-mesure | unité affichée à la saisie et dans les graphiques | texte | 10 car. max | facultatif, seulement pour un nombre | km |
 | valeur-nombre | valeur d'une mesure de type nombre pour une journée | décimal | - | facultatif, peut être négatif, donnée personnelle | 7.5 |
 | valeur-texte | valeur d'une mesure de type texte pour une journée | texte | - | facultatif, donnée personnelle | Lyon |
 
-Une valeur absente n'est pas enregistrée. Elle reste ainsi distincte de zéro (EX-02).
+Une valeur absente n'est pas enregistrée. Elle reste ainsi distincte de zéro (EX-02). De même, une journée sans commentaire n'en a aucun d'enregistré, et non un texte vide.
 
 ## Données calculées ou composées (non stockées)
 
@@ -44,6 +43,8 @@ Les résumés sont recalculés à partir des valeurs quotidiennes. Une correctio
 | Mnémonique | Description | Formule ou composition |
 |---|---|---|
 | année-semaine | année ISO 8601 de la semaine | année du jeudi de la semaine |
+| commentaires-période | commentaires d'une période, les positifs et les négatifs séparés (EX-11) | texte-commentaire, catégorie-commentaire et date-journée de toutes les journées, de début-période à fin-période |
+| début-période | premier jour de la période | déduit de type-période et d'une date-journée : le lundi pour une semaine, le 1er pour un mois, le 1er janvier pour une année |
 | échelle-mesure | valeur basse, milieu et valeur haute qui servent à colorer les valeurs, moyennes, minimums et maximums d'une mesure, quelle que soit la période | seuil-bas, seuil-milieu et seuil-haut ; à défaut, la plus petite, la médiane et la plus grande des valeur-nombre de la mesure. Si cette médiane n'est pas entre les deux extrêmes, le milieu est leur moyenne |
 | échelle-progression | valeur basse, milieu et valeur haute qui servent à colorer les progressions d'une mesure | la plus petite et la plus grande progression-période, tous les type-période confondus, avec zéro pour milieu ; les seuils ne s'y appliquent pas |
 | fin-période | dernier jour de la période | déduit de type-période et de début-période |
@@ -58,11 +59,14 @@ Les résumés sont recalculés à partir des valeurs quotidiennes. Une correctio
 | période-incomplète | la période est encore en cours | fin-période est aujourd'hui ou plus tard |
 | progression-période | gain ou perte sur la période | dernière valeur de la période − dernière valeur connue avant début-période ; aucun résultat si l'une manque |
 | rejet-import | valeur du tableur non reprise (EX-07) | date, colonne, contenu d'origine et raison ; affiché à la fin de l'import, non conservé |
+| type-période | sorte de période | « semaine », « mois » ou « année » : choix fait à l'affichage, non conservé |
 
 La mesure qui sert de poids (EX-05) n'est pas une donnée de plus : c'est un lien entre deux mesures, à traiter dans le MCD.
 
 ## Choix à noter
 
+- **Commentaires** : une journée peut en avoir plusieurs, chacun avec sa catégorie (EX-02). Le commentaire d'une journée du tableur est découpé à ses virgules et à ses retours à la ligne, et chaque élément devient un texte-commentaire « positif » (EX-07). Une virgule saisie dans Vidimost fait en revanche partie du texte.
+- **Période** : elle n'a plus de commentaire propre (EX-09, retirée). Son type et son début ne sont donc plus des données à conserver : ils se déduisent des dates et de l'affichage choisi.
 - **id-mesure** : le nom ne suffit pas à désigner une mesure, car il peut changer (EX-01) et exister dans deux groupes. C'est le cas de cinq noms de colonnes du tableur, comme « score ».
 - **id-groupe** : le nom d'un groupe est unique mais modifiable, il ne peut donc pas servir d'identifiant.
 - **type-mesure** : il ne change plus une fois des valeurs saisies, car elles deviendraient incohérentes. Pour en changer, on supprime la mesure, avec ses valeurs, et on la recrée (EX-01).
