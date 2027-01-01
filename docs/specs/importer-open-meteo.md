@@ -1,6 +1,6 @@
 # Spec : Importer la météo depuis un fichier Open-Meteo
 
-- **Statut :** Implémentée
+- **Statut :** Contrôlée
 - **Issue :** à créer
 - **Mis à jour le :** 2027-01-01
 - **Références :** `EX-01`, `EX-02` ([PRD](../prd/produit.md)), [ADR-0006](../adr/0006-acceder-aux-donnees-en-sql-direct.md), [dictionnaire de données](../datamodel/dd.md) (`colonne-météo`)
