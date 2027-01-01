@@ -1,8 +1,8 @@
 # Modèle physique de données
 
-Statut : validé · Mis à jour le 2026-12-31
+Statut : validé · Mis à jour le 2027-01-01
 
-S'appuie sur le [MCD](mcd.md) et le [dictionnaire de données](dd.md). Le script est dans [schema.sql](schema.sql).
+S'appuie sur le [MCD](mcd.md) et le [dictionnaire de données](dd.md). Le script est dans [schema.sql](schema.sql), auquel il manque encore `weather_column` : voir l'[évolution à appliquer](#évolution-à-appliquer).
 
 SGBD : SQLite 3.37 ou plus ([ADR-0004](../adr/0004-stocker-les-donnees-dans-sqlite.md)), en SQL direct ([ADR-0006](../adr/0006-acceder-aux-donnees-en-sql-direct.md)).
 
@@ -13,7 +13,7 @@ Les noms et les valeurs codées sont en anglais, comme tout le code. L'interface
 Clé primaire en gras, clé étrangère précédée de #.
 
 - measure_group (**id**, name, position)
-- measure (**id**, #group_id, name, position, is_tracked, value_type, unit, decimals, #weight_id, low_color, middle_color, high_color, low_threshold, middle_threshold, high_threshold)
+- measure (**id**, #group_id, name, position, is_tracked, value_type, unit, decimals, #weight_id, low_color, middle_color, high_color, low_threshold, middle_threshold, high_threshold, weather_column)
 - measure_summary (**#measure_id, summary_type**, value_type)
 - daily_entry (**day**)
 - daily_comment (**#day, category, comment**, position)
@@ -50,6 +50,7 @@ erDiagram
         REAL low_threshold
         REAL middle_threshold
         REAL high_threshold
+        TEXT weather_column UK
     }
     measure_summary {
         INTEGER measure_id PK, FK
@@ -79,6 +80,7 @@ erDiagram
 | Mnémonique | Colonne |
 |---|---|
 | catégorie-commentaire | daily_comment.category |
+| colonne-météo | measure.weather_column |
 | couleur-basse | measure.low_color |
 | couleur-haute | measure.high_color |
 | couleur-milieu | measure.middle_color |
@@ -107,6 +109,7 @@ Valeurs codées :
 | Donnée | Dans le dictionnaire | En base |
 |---|---|---|
 | catégorie-commentaire | positif, négatif | `positive`, `negative` |
+| colonne-météo | code de temps, durée de soleil, température moyenne, température maximale, température minimale, précipitations, durée de précipitations | `weather_code`, `sunshine_duration`, `temperature_2m_mean`, `temperature_2m_max`, `temperature_2m_min`, `precipitation_sum`, `precipitation_hours` : les noms d'Open-Meteo, sans l'unité |
 | couleur-basse, couleur-milieu, couleur-haute | rouge, orange, jaune, vert, bleu, gris | `red`, `orange`, `yellow`, `green`, `blue`, `gray` |
 | type-mesure | nombre, texte | `number`, `text` |
 | type-résumé | moyenne, minimum, maximum, moyenne pondérée, progression | `mean`, `min`, `max`, `weighted_mean`, `change` |
@@ -115,6 +118,7 @@ Valeurs codées :
 
 - **Résumé n'a pas de table.** L'entité ne contient que son identifiant, pris dans une liste fixe de cinq valeurs. Un contrôle sur `summary_type` suffit.
 - **Commentaire et Catégorie n'ont pas de table.** Ces deux entités ne contiennent que leur identifiant : le texte et la catégorie sont écrits directement dans `daily_comment`, qui traduit Noter. Un contrôle limite `category` à ses deux valeurs.
+- **Colonne météo n'a pas de table.** Comme Résumé, l'entité ne contient que son identifiant, pris dans une liste fixe. Recevoir, qui a un maximum de 1 des deux côtés, devient donc une colonne facultative et unique de `measure`. La base réserve ainsi le lien aux mesures de type nombre, et l'efface avec la mesure, sans règle de plus.
 - **Le type de la mesure est répété** dans `daily_value` et `measure_summary`. Cette redondance est contrôlée par une clé étrangère sur (id, value_type). Elle permet à la base d'exiger une valeur du bon type, de réserver les résumés aux nombres et de figer le type dès qu'une valeur existe.
 
 ## Règles à la charge du programme
@@ -127,8 +131,28 @@ Valeurs codées :
 - Supprimer une journée qui n'a plus ni valeur ni commentaire.
 - Afficher les groupes et les mesures par `position`. Deux positions égales sont acceptées, pour pouvoir les échanger.
 - Enregistrer « blanc » comme `NULL` : c'est l'absence de couleur.
+- Refuser plus de 10 décimales affichées, et plus de 15 chiffres pour une valeur ou un seuil : la base accepterait les deux.
+- Avant d'enregistrer de nouvelles destinations pour la météo, vider `weather_column` pour toutes les mesures, dans la même transaction : la base refuse sinon d'échanger les colonnes de deux mesures.
+- Convertir les valeurs d'un relevé météo avant de les enregistrer, et écarter les journées en cours et futures.
 - Calculer les échelles et les nuances à l'affichage, à partir des couleurs, des seuils et des valeurs.
 - Calculer le numéro ISO d'une semaine en Python : SQLite ne le fournit qu'à partir de la version 3.46. Le lundi d'une semaine s'obtient en SQL avec `date(day, 'weekday 0', '-6 days')`.
+
+## Évolution à appliquer
+
+`schema.sql` et la migration changeront ensemble, avec le code : un test exige qu'ils donnent les mêmes tables ([ADR-0006](../adr/0006-acceder-aux-donnees-en-sql-direct.md)). Cette section disparaîtra alors.
+
+La destination de la météo sera ajoutée avec la spec [Importer la météo depuis un fichier Open-Meteo](../specs/importer-open-meteo.md). Au départ, aucune mesure ne reçoit de colonne.
+
+```sql
+ALTER TABLE measure ADD COLUMN weather_column TEXT CHECK (
+    weather_column IS NULL
+    OR (value_type = 'number' AND weather_column IN (
+        'weather_code', 'sunshine_duration', 'temperature_2m_mean', 'temperature_2m_max',
+        'temperature_2m_min', 'precipitation_sum', 'precipitation_hours'
+    ))
+);
+CREATE UNIQUE INDEX measure_weather_column_idx ON measure (weather_column);
+```
 
 ## Vérifications
 
@@ -152,3 +176,10 @@ Faites le 2026-12-31 avec SQLite 3.45.1, pour l'évolution des commentaires, sur
 - Les 13 cas interdits essayés sont refusés, dont un doublon dans une liste, une position déjà prise, une catégorie inconnue et un retour à la ligne. Le même texte est accepté dans les deux listes d'une journée.
 - Sur une copie en mémoire de la base réelle, les 754 commentaires de journée donnent 1 779 éléments, les mêmes que ceux d'un découpage fait à part en Python. Les 1 108 journées sont toujours là, le contenu des autres tables est identique, et les contrôles d'intégrité et de clés étrangères réussissent.
 - La suppression de `period_comment` ne change aucune autre table.
+
+Faites le 2027-01-01 avec SQLite 3.45.1, pour la destination de la météo, sur des bases en mémoire :
+
+- Les sept colonnes sont acceptées, chacune pour une mesure, et plusieurs mesures peuvent n'en recevoir aucune.
+- Les 6 cas interdits essayés sont refusés : colonne inconnue, texte vide, colonne déjà prise, mesure de type texte, passage au type texte d'une mesure qui reçoit une colonne, et échange de deux colonnes sans les vider d'abord.
+- Supprimer une mesure libère sa colonne, qu'une autre peut alors recevoir.
+- Sur une copie en mémoire de la base réelle, le contenu de toutes les tables est identique après l'évolution, et les contrôles d'intégrité et de clés étrangères réussissent.

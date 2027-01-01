@@ -1,28 +1,30 @@
 # Modèle conceptuel de communication
 
-Statut : validé · Mis à jour le 2026-12-31
+Statut : validé · Mis à jour le 2027-01-01
 
-S'appuie sur le [dictionnaire de données](dd.md) et le [PRD](../prd/produit.md).
+S'appuie sur le [dictionnaire de données](dd.md), le [PRD](../prd/produit.md) et la spec [Importer la météo depuis un fichier Open-Meteo](../specs/importer-open-meteo.md).
 
 ## Acteurs
 
-Les acteurs sont des rôles. Ils sont aujourd'hui tenus par la même personne.
+Les acteurs sont des rôles. Les trois rôles internes sont aujourd'hui tenus par la même personne.
 
 | Acteur | Interne / externe | Rôle |
 |---|---|---|
-| Gérant | interne | décide ce qui est suivi (groupes, mesures, résumés, couleurs), réunit l'historique et établit les bilans |
-| Historien | interne | constitue l'historique (saisie, corrections, reprise du tableur, commentaires) et le remet au gérant |
+| Gérant | interne | décide ce qui est suivi (groupes, mesures, résumés, couleurs, mesures qui reçoivent la météo), réunit l'historique et établit les bilans |
+| Historien | interne | constitue l'historique (saisie, corrections, reprise du tableur et de la météo, commentaires) et le remet au gérant |
 | Lecteur | interne | consulte les journées, les résumés et les évolutions |
+| Open-Meteo | externe | fournit la météo quotidienne d'un lieu |
 
-Vidimost n'est pas un acteur : c'est le système qui transporte les messages. Le tableur non plus : c'est un document dont se sert l'historien. Aucun acteur externe n'intervient.
+Vidimost n'est pas un acteur : c'est le système qui transporte les messages. Le tableur non plus : c'est un document dont se sert l'historien. Le fichier CSV d'Open-Meteo en est un aussi, mais l'organisme qui l'établit est un acteur. L'historien télécharge ce fichier lui-même : Vidimost n'échange rien avec Open-Meteo.
 
 ## Matrice des flux
 
-| Émetteur ↓ / Récepteur → | Gérant | Historien | Lecteur |
-|---|---|---|---|
-| Gérant | - | définir la saisie, retirer une mesure | présenter l'historique, présenter un bilan |
-| Historien | proposer des mesures, rendre compte de la reprise, transmettre l'historique, évaluer un retrait | - | - |
-| Lecteur | - | - | - |
+| Émetteur ↓ / Récepteur → | Gérant | Historien | Lecteur | Open-Meteo |
+|---|---|---|---|---|
+| Gérant | - | définir la saisie, retirer une mesure | présenter l'historique, présenter un bilan | - |
+| Historien | proposer des mesures, rendre compte de la reprise, transmettre l'historique, évaluer un retrait | - | - | - |
+| Lecteur | - | - | - | - |
+| Open-Meteo | - | fournir la météo | - | - |
 
 Le gérant est l'intermédiaire entre l'historien et le lecteur, qui n'échangent rien directement.
 
@@ -33,8 +35,11 @@ flowchart LR
     H(["Historien"])
     G(["Gérant"])
     L(["Lecteur"])
+    O(["Open-Meteo"]):::externe
     H -->|"mesures du tableur"| G
     G -->|"fiche de saisie"| H
+    G -->|"destination de la météo"| H
+    O -->|"relevé météo"| H
     H -->|"valeurs concernées"| G
     G -->|"retrait de mesure"| H
     H -->|"compte rendu de reprise"| G
@@ -42,6 +47,7 @@ flowchart LR
     G -->|"détail de journée"| L
     G -->|"résumé de période"| L
     G -->|"évolution de mesure"| L
+    classDef externe stroke-dasharray: 5 5
 ```
 
 ## MCC détaillé
@@ -75,19 +81,39 @@ Ce que l'historien doit renseigner chaque jour, et dans quel ordre.
 - type-mesure
 - unité-mesure
 
+#### destination de la météo (Gérant, Historien)
+
+Pour chaque colonne-météo, la mesure qui la reçoit, ou aucune. Une colonne va à une mesure au plus, et une mesure reçoit une colonne au plus. La mesure existe déjà et elle est de type nombre. Ce choix vaut pour les reprises suivantes, jusqu'à ce que le gérant le change ou supprime la mesure.
+
+- colonne-météo
+- id-mesure
+- nom-groupe
+- nom-mesure
+
+### fournir la météo
+
+#### relevé météo (Open-Meteo, Historien)
+
+Un relevé couvre plusieurs journées. Ses valeurs sont encore dans le format d'Open-Meteo : l'historien ne transmet au gérant que les valeurs converties, dans le message « journée ».
+
+- date-journée
+- colonne-météo
+- valeur-nombre, avant conversion
+
 ### rendre compte de la reprise
 
 #### compte rendu de reprise (Historien, Gérant)
 
-Si une valeur existe déjà pour la même mesure et la même journée, elle est conservée. Celle du tableur ne figure parmi les rejets que si elle est différente. Pour les commentaires, la règle porte sur la journée entière : si elle en a déjà au moins un, aucun n'est ajouté, et seuls ceux du tableur absents de ses deux listes figurent parmi les rejets.
+Le même message sert à la reprise du tableur et à celle de la météo. Si une valeur existe déjà pour la même mesure et la même journée, elle est conservée. Celle du fichier ne figure parmi les rejets que si elle est différente. Pour les commentaires, la règle porte sur la journée entière : si elle en a déjà au moins un, aucun n'est ajouté, et seuls ceux du tableur absents de ses deux listes figurent parmi les rejets.
 
-- rejet-import (calculée), un par valeur ou commentaire du tableur non repris
+- rejet-import (calculée), un par valeur ou commentaire non repris ; un seul pour une journée en cours ou future d'un relevé météo
+- colonne-météo, pour celles du relevé qui n'ont pas de destination, ou qui en ont une mais manquent dans le relevé
 
 ### transmettre l'historique
 
 #### journée (Historien, Gérant)
 
-Le même message sert à la saisie, à la correction d'une journée passée (EX-03) et à la reprise du tableur (EX-07). Il peut être incomplet. Le tableur ne donne pas la catégorie d'un commentaire : à la reprise, elle est toujours « positif ».
+Le même message sert à la saisie, à la correction d'une journée passée (EX-03) et à la reprise du tableur (EX-07) ou de la météo. Il peut être incomplet. Le tableur ne donne pas la catégorie d'un commentaire : à la reprise, elle est toujours « positif ».
 
 - date-journée
 - id-mesure
@@ -159,6 +185,6 @@ Ce que perdrait l'historique si la mesure était supprimée (EX-01).
 
 #### retrait de mesure (Gérant, Historien)
 
-La mesure et ses valeurs sont supprimées. Refusé si elle sert de poids à une autre. Pour garder les valeurs, le gérant cesse de la suivre dans la fiche de saisie.
+La mesure et ses valeurs sont supprimées. Si elle recevait une colonne-météo, celle-ci n'a plus de destination. Refusé si elle sert de poids à une autre. Pour garder les valeurs, le gérant cesse de la suivre dans la fiche de saisie.
 
 - id-mesure

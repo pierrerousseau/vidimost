@@ -1,6 +1,6 @@
 # Modèle conceptuel de données
 
-Statut : validé · Mis à jour le 2026-12-31
+Statut : validé · Mis à jour le 2027-01-01
 
 S'appuie sur le [MCC](mcc.md) et le [dictionnaire de données](dd.md).
 
@@ -16,11 +16,13 @@ flowchart LR
     JOURNEE["<b>Journée</b><br/>◆ date-journée"]
     COMMENTAIRE["<b>Commentaire</b><br/>◆ texte-commentaire"]
     CATEGORIE["<b>Catégorie</b><br/>◆ catégorie-commentaire"]
+    COLONNE["<b>Colonne météo</b><br/>◆ colonne-météo"]
     reunir(["<b>Réunir</b>"])
     resumer(["<b>Résumer</b>"])
     ponderer(["<b>Pondérer</b>"])
     relever(["<b>Relever</b><br/>valeur-nombre<br/>valeur-texte"])
     noter(["<b>Noter</b><br/>ordre-commentaire"])
+    recevoir(["<b>Recevoir</b>"])
     GROUPE ---|"0,n"| reunir
     reunir ---|"1,1"| MESURE
     MESURE ---|"0,1 est pondérée"| ponderer
@@ -32,6 +34,8 @@ flowchart LR
     JOURNEE ---|"0,n"| noter
     noter ---|"1,n"| COMMENTAIRE
     noter ---|"0,n"| CATEGORIE
+    MESURE ---|"0,1"| recevoir
+    recevoir ---|"0,1"| COLONNE
 ```
 
 ## Entités
@@ -44,6 +48,7 @@ flowchart LR
 | Journée | date-journée | - |
 | Commentaire | texte-commentaire | - |
 | Catégorie | catégorie-commentaire | - |
+| Colonne météo | colonne-météo | - |
 
 ## Associations
 
@@ -54,8 +59,11 @@ flowchart LR
 | Pondérer | Mesure pondérée (0,1), Mesure servant de poids (0,n) | - | Une mesure a au plus un poids. Une même mesure peut servir de poids à plusieurs autres. |
 | Relever | Mesure (0,n), Journée (0,n) | valeur-nombre, valeur-texte | Une mesure a au plus une valeur par journée. Une journée peut n'avoir que des commentaires. |
 | Noter | Journée (0,n), Commentaire (1,n), Catégorie (0,n) | ordre-commentaire | Une journée a zéro, un ou plusieurs commentaires dans chaque catégorie. Un même texte peut être noté plusieurs jours, et dans les deux catégories le même jour, mais une seule fois par jour et par catégorie. |
+| Recevoir | Mesure (0,1), Colonne météo (0,1) | - | Une mesure reçoit au plus une colonne des relevés météo. Une colonne va à une mesure au plus, ou à aucune : elle n'est alors pas reprise. |
 
 Noter relie trois entités : c'est l'ensemble de la journée, de la catégorie et du texte qui désigne un commentaire noté. L'ordre dépend des trois.
+
+Recevoir dit où iront les valeurs des prochains relevés météo. Les valeurs déjà reprises relèvent de Relever, comme celles qui sont saisies : rien ne les en distingue, et changer la destination d'une colonne ne les déplace pas.
 
 Les périodes ne figurent pas dans le modèle : leur type et leur début se déduisent des dates et de l'affichage choisi, et elles n'ont plus de commentaire propre (EX-09, retirée). Les commentaires d'une période sont ceux de ses journées (EX-11).
 
@@ -87,7 +95,14 @@ Couleurs :
 - Les seuils présents vont en croissant, sans égalité : seuil-bas, seuil-milieu, puis seuil-haut.
 - Les couleurs et les seuils dépendent de la mesure seule, et non d'un résumé ou d'une période : un même nombre a la même couleur partout. Seule la progression a une autre échelle, qui se calcule et n'a pas de seuils.
 
+Météo :
+
+- colonne-météo est l'une des sept colonnes que Vidimost sait reprendre.
+- Une mesure qui reçoit une colonne est de type nombre, suivie ou non.
+- Une valeur n'est reprise que si la journée est terminée et si la mesure n'a pas encore de valeur ce jour-là.
+- Dans un relevé météo, les valeurs sont dans le format d'Open-Meteo. Seule la valeur convertie entre dans le modèle, comme valeur-nombre.
+
 Suppressions :
 
-- Supprimer une mesure efface ses valeurs et ses résumés choisis. C'est refusé tant qu'elle sert de poids.
+- Supprimer une mesure efface ses valeurs, ses résumés choisis et son lien avec une colonne-météo, qui n'a alors plus de destination. C'est refusé tant qu'elle sert de poids.
 - Supprimer un groupe est refusé tant qu'il réunit des mesures.
