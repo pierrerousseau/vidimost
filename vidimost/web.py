@@ -7,7 +7,7 @@ from datetime import date, timedelta
 from functools import partial
 from http import HTTPStatus
 from pathlib import Path
-from typing import cast
+from typing import IO, TypedDict, cast
 
 from flask import (
     Flask,
@@ -38,6 +38,7 @@ from vidimost.display import (
     RESULT_LABELS,
     SUMMARY_TYPE_LABELS,
     VALUE_TYPE_LABELS,
+    WEATHER_LABELS,
     ThresholdPosition,
     describe_loss,
     find_period_end,
@@ -47,7 +48,7 @@ from vidimost.display import (
     label_measure_deletion,
     label_measures,
 )
-from vidimost.errors import SpreadsheetError
+from vidimost.errors import SpreadsheetError, WeatherFileError
 from vidimost.evolution import (
     POINT_SPAN_LABELS,
     SHORTCUT_LABELS,
@@ -76,9 +77,11 @@ from vidimost.forms import (
     check_name,
     check_settings_inputs,
     check_summary_inputs,
+    check_weather_input,
     make_color_input,
     make_settings_input,
     make_summary_input,
+    make_weather_input,
     parse_color_inputs,
     parse_day,
     parse_day_input,
@@ -86,18 +89,27 @@ from vidimost.forms import (
     parse_settings_inputs,
     parse_summary_inputs,
     parse_threshold_inputs,
+    parse_weather_input,
     read_color_inputs,
     read_day_input,
     read_group_names,
     read_measure_input,
     read_settings_inputs,
     read_summary_inputs,
+    read_weather_input,
 )
 from vidimost.history import DAY_SHEET, parse_history
-from vidimost.importer import ImportReport, import_history
+from vidimost.importer import import_history, import_weather
+from vidimost.open_meteo import (
+    WEATHER_TITLES,
+    match_columns,
+    parse_weather,
+    read_weather_table,
+)
 from vidimost.period_comments import gather_period_comments
 from vidimost.repository import (
     GroupNotEmptyError,
+    ImportRejection,
     Measure,
     NameTakenError,
     PeriodResults,
@@ -105,6 +117,7 @@ from vidimost.repository import (
     SummaryType,
     Thresholds,
     ValuesChangedError,
+    WeatherColumn,
     WeightInUseError,
     create_group,
     create_measure,
@@ -124,6 +137,7 @@ from vidimost.repository import (
     list_summary_choices,
     list_thresholds,
     list_tracked_measures,
+    list_weather_measures,
     list_year_values,
     read_daily_entry,
     update_color_choices,
@@ -147,6 +161,7 @@ TRUSTED_HOSTS = ["127.0.0.1", "localhost"]
 READ_METHODS = {"GET", "HEAD", "OPTIONS"}
 # Au-delà, les journées d'un même commentaire ne s'affichent qu'au clic.
 SHOWN_COMMENT_DAYS_MAX = 7
+NO_FILE_MESSAGE = "Aucun fichier n'est choisi."
 
 
 def refuse_other_sites() -> None:
@@ -795,21 +810,85 @@ def submit_day(
     return redirect(url_for("show_day", day_text=day, saved=1), HTTPStatus.SEE_OTHER)
 
 
-def render_import(report: ImportReport | None = None, error: str | None = None) -> str:
-    additions = report and {
-        "Groupes": report["groups"],
-        "Mesures": report["measures"],
-        "Journées": report["days"],
-        "Valeurs": report["values"],
-        "Commentaires": report["comments"],
-    }
+class ImportOutcome(TypedDict):
+    """Ce que la page dit d'un import réussi, quel que soit le fichier."""
+
+    # Nombre d'ajouts, par libellé.
+    additions: dict[str, int]
+    rejections: list[ImportRejection]
+    # Colonnes du fichier qui n'ont pas de mesure, puis l'inverse.
+    unused_columns: list[str]
+    missing_columns: list[str]
+
+
+def render_import(
+    connection: sqlite3.Connection,
+    outcome: ImportOutcome | None = None,
+    errors: Mapping[str, str] | None = None,
+    weather_input: Mapping[WeatherColumn, str] | None = None,
+) -> str:
+    saved_input = make_weather_input(list_weather_measures(connection))
     return render_template(
         "import.html",
-        report=report,
-        additions=additions,
-        error=error,
+        outcome=outcome,
+        errors=errors or {},
         sheet_name=DAY_SHEET,
+        measure_labels=label_measures(
+            list_groups(connection), list_number_measures(connection)
+        ),
+        weather_labels=WEATHER_LABELS,
+        weather_titles=WEATHER_TITLES,
+        weather_input=saved_input if weather_input is None else weather_input,
     )
+
+
+def render_import_failure(error: sqlite3.Error) -> tuple[str, HTTPStatus]:
+    """N'affiche aucun formulaire : la base ne peut peut-être même plus être lue."""
+    current_app.logger.exception("L'import a échoué.")
+    message = f"Rien n'a été importé. La base a refusé l'enregistrement : {error}."
+    return (
+        render_template("import_failure.html", message=message),
+        HTTPStatus.INTERNAL_SERVER_ERROR,
+    )
+
+
+def show_import(database_path: Path) -> str:
+    with closing(connect(database_path)) as connection:
+        return render_import(connection)
+
+
+def read_file() -> IO[bytes] | None:
+    file = request.files.get("file")
+    # Le navigateur envoie un fichier sans nom quand aucun n'est choisi.
+    return file.stream if file is not None and file.filename else None
+
+
+def refuse_import(
+    connection: sqlite3.Connection,
+    errors: Mapping[str, str],
+    weather_input: Mapping[WeatherColumn, str] | None = None,
+) -> tuple[str, HTTPStatus]:
+    page = render_import(connection, None, errors, weather_input)
+    return page, HTTPStatus.UNPROCESSABLE_ENTITY
+
+
+def import_spreadsheet(
+    connection: sqlite3.Connection, file: IO[bytes], today: date
+) -> ImportOutcome:
+    sheet = read_sheets(file, [DAY_SHEET])[DAY_SHEET]
+    report = import_history(connection, parse_history(sheet, today))
+    return {
+        "additions": {
+            "Groupes": report["groups"],
+            "Mesures": report["measures"],
+            "Journées": report["days"],
+            "Valeurs": report["values"],
+            "Commentaires": report["comments"],
+        },
+        "rejections": report["rejections"],
+        "unused_columns": [],
+        "missing_columns": [],
+    }
 
 
 def submit_import(
@@ -819,23 +898,66 @@ def submit_import(
 
     Recharger la page renvoie le fichier, ce qui n'ajoute rien de plus.
     """
-    file = request.files.get("file")
-    # Le navigateur envoie un fichier sans nom quand aucun n'est choisi.
-    if file is None or not file.filename:
-        error = "Aucun fichier n'est choisi."
-        return render_import(error=error), HTTPStatus.UNPROCESSABLE_ENTITY
+    file = read_file()
     try:
-        sheet = read_sheets(file.stream, [DAY_SHEET])[DAY_SHEET]
-        history = parse_history(sheet, read_today())
         with closing(connect(database_path)) as connection:
-            return render_import(import_history(connection, history))
-    except SpreadsheetError as error:
-        message = f"Rien n'a été importé. {error}"
-        return render_import(error=message), HTTPStatus.UNPROCESSABLE_ENTITY
+            if file is None:
+                return refuse_import(connection, {"file": NO_FILE_MESSAGE})
+            try:
+                outcome = import_spreadsheet(connection, file, read_today())
+            except SpreadsheetError as error:
+                message = f"Rien n'a été importé. {error}"
+                return refuse_import(connection, {"file": message})
+            return render_import(connection, outcome)
     except sqlite3.Error as error:
-        current_app.logger.exception("L'import a échoué.")
-        message = f"Rien n'a été importé. La base a refusé l'enregistrement : {error}."
-        return render_import(error=message), HTTPStatus.INTERNAL_SERVER_ERROR
+        return render_import_failure(error)
+
+
+def import_weather_file(
+    connection: sqlite3.Connection,
+    file: IO[bytes],
+    measure_ids: Mapping[WeatherColumn, int],
+    today: date,
+) -> ImportOutcome:
+    table = read_weather_table(file)
+    match = match_columns(table["titles"], measure_ids)
+    weather = parse_weather(table, match["indexes"], today)
+    report = import_weather(connection, weather, measure_ids)
+    return {
+        "additions": {"Journées": report["days"], "Valeurs": report["values"]},
+        "rejections": report["rejections"],
+        "unused_columns": match["unused"],
+        "missing_columns": [WEATHER_TITLES[name] for name in match["missing"]],
+    }
+
+
+def submit_weather(
+    database_path: Path, read_today: Callable[[], date]
+) -> str | tuple[str, HTTPStatus]:
+    """Répond sans redirection, pour la même raison que `submit_import`."""
+    file = read_file()
+    weather_input = read_weather_input(request.form)
+    try:
+        with closing(connect(database_path)) as connection:
+            number_ids = [measure["id"] for measure in list_number_measures(connection)]
+            errors: dict[str, str] = {**check_weather_input(weather_input, number_ids)}
+            if file is None:
+                errors["weather-file"] = NO_FILE_MESSAGE
+            if file is None or errors:
+                return refuse_import(connection, errors, weather_input)
+            measure_ids = parse_weather_input(weather_input)
+            try:
+                outcome = import_weather_file(
+                    connection, file, measure_ids, read_today()
+                )
+            except WeatherFileError as error:
+                message = f"Rien n'a été importé. {error}"
+                return refuse_import(
+                    connection, {"weather-file": message}, weather_input
+                )
+            return render_import(connection, outcome)
+    except sqlite3.Error as error:
+        return render_import_failure(error)
 
 
 def create_app(
@@ -912,11 +1034,17 @@ def create_app(
         partial(submit_day, database_path, read_today),
         methods=["POST"],
     )
-    app.add_url_rule("/import", "show_import", render_import)
+    app.add_url_rule("/import", "show_import", partial(show_import, database_path))
     app.add_url_rule(
         "/import",
         "submit_import",
         partial(submit_import, database_path, read_today),
+        methods=["POST"],
+    )
+    app.add_url_rule(
+        "/import/weather",
+        "submit_weather",
+        partial(submit_weather, database_path, read_today),
         methods=["POST"],
     )
     app.add_url_rule(

@@ -2,7 +2,7 @@
 
 Statut : validé · Mis à jour le 2027-01-01
 
-S'appuie sur le [MCD](mcd.md) et le [dictionnaire de données](dd.md). Le script est dans [schema.sql](schema.sql), auquel il manque encore `weather_column` : voir l'[évolution à appliquer](#évolution-à-appliquer).
+S'appuie sur le [MCD](mcd.md) et le [dictionnaire de données](dd.md). Le script est dans [schema.sql](schema.sql).
 
 SGBD : SQLite 3.37 ou plus ([ADR-0004](../adr/0004-stocker-les-donnees-dans-sqlite.md)), en SQL direct ([ADR-0006](../adr/0006-acceder-aux-donnees-en-sql-direct.md)).
 
@@ -136,23 +136,6 @@ Valeurs codées :
 - Convertir les valeurs d'un relevé météo avant de les enregistrer, et écarter les journées en cours et futures.
 - Calculer les échelles et les nuances à l'affichage, à partir des couleurs, des seuils et des valeurs.
 - Calculer le numéro ISO d'une semaine en Python : SQLite ne le fournit qu'à partir de la version 3.46. Le lundi d'une semaine s'obtient en SQL avec `date(day, 'weekday 0', '-6 days')`.
-
-## Évolution à appliquer
-
-`schema.sql` et la migration changeront ensemble, avec le code : un test exige qu'ils donnent les mêmes tables ([ADR-0006](../adr/0006-acceder-aux-donnees-en-sql-direct.md)). Cette section disparaîtra alors.
-
-La destination de la météo sera ajoutée avec la spec [Importer la météo depuis un fichier Open-Meteo](../specs/importer-open-meteo.md). Au départ, aucune mesure ne reçoit de colonne.
-
-```sql
-ALTER TABLE measure ADD COLUMN weather_column TEXT CHECK (
-    weather_column IS NULL
-    OR (value_type = 'number' AND weather_column IN (
-        'weather_code', 'sunshine_duration', 'temperature_2m_mean', 'temperature_2m_max',
-        'temperature_2m_min', 'precipitation_sum', 'precipitation_hours'
-    ))
-);
-CREATE UNIQUE INDEX measure_weather_column_idx ON measure (weather_column);
-```
 
 ## Vérifications
 

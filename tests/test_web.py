@@ -1,6 +1,6 @@
 import re
 import sqlite3
-from collections.abc import Iterable, Iterator
+from collections.abc import Iterable, Iterator, Mapping
 from contextlib import closing
 from datetime import date
 from html import unescape
@@ -13,6 +13,7 @@ from flask.testing import FlaskClient
 from werkzeug.test import TestResponse
 
 from tests.ods import Value, make_ods
+from tests.weather import make_weather_file
 from vidimost.database import connect
 from vidimost.display import COLOR_THRESHOLDS
 from vidimost.repository import (
@@ -167,6 +168,7 @@ def test_refused_forms_keep_the_menu(filled_client: FlaskClient) -> None:
         ("/measure-groups", "Mesures", {"name": ""}),
         ("/summary-choices", "Mesures", {"weight-1": "2"}),
         ("/import", "Importer", {}),
+        ("/import/weather", "Importer", {}),
     ]
     for url, active, fields in refusals:
         response = submit(filled_client, url, **fields)
@@ -178,6 +180,7 @@ def test_empty_pages_show_an_information(client: FlaskClient) -> None:
     pages = [
         *("/days/2026-03-15", "/measures"),
         *("/measure-settings", "/summary-choices", "/color-choices"),
+        "/import",
     ]
     for page in pages:
         assert client.get(page).text.count('<p class="info">Aucun') == 1
@@ -784,6 +787,188 @@ def test_import_refuses_other_sites(client: FlaskClient, database_path: Path) ->
     assert submit_file(client, file, "https://example.com").status_code == 403
     with closing(connect(database_path)) as connection:
         assert list_days(connection) == set()
+
+
+# Colonnes et titres d'un fichier, puis les choix : les mesures 1 et 3 sont des nombres.
+WEATHER_FILE_TITLES = ["sunshine_duration (s)", "weather_code (wmo code)"]
+WEATHER_CHOICES = {"sunshine_duration": "1", "weather_code": "3"}
+
+
+def submit_weather_file(
+    client: FlaskClient,
+    file: BytesIO,
+    choices: Mapping[str, str] = WEATHER_CHOICES,
+    origin: str = "http://localhost",
+) -> TestResponse:
+    data = {**choices, "file": (file, "météo (2).csv")}
+    return client.post("/import/weather", data=data, headers={"Origin": origin})
+
+
+def read_weather_choices(html: str) -> dict[str, str]:
+    """Rend la mesure affichée pour chaque colonne qui en a une."""
+    lists: list[tuple[str, str]] = re.findall(
+        r'<select id="(\w+)" name="\1".*?>(.*?)</select>', html, re.DOTALL
+    )
+    selected = {
+        name: re.search(r'value="(\d+)" selected', options) for name, options in lists
+    }
+    return {name: match[1] for name, match in selected.items() if match}
+
+
+def test_weather_form_offers_every_number_measure(filled_client: FlaskClient) -> None:
+    html = filled_client.get("/import").text
+    form = html.partition('<form method="post" action="/import/weather"')[2]
+    assert 'enctype="multipart/form-data"' in form
+    assert form.count('<option value="">Ne pas importer</option>') == 7
+    assert form.count('<option value="1">météo – température</option>') == 7
+    assert form.count('<option value="3">sport – &lt;b&gt;pas&lt;/b&gt;</option>') == 7
+    assert "ciel" not in form
+    assert "Durée de soleil : sunshine_duration (s)</label>" in form
+    assert read_weather_choices(html) == {}
+
+
+def test_weather_is_saved_and_choices_are_offered_again(
+    filled_client: FlaskClient, database_path: Path
+) -> None:
+    file = make_weather_file(WEATHER_FILE_TITLES, ["2026-03-14", "9000.00", "3"])
+    response = submit_weather_file(filled_client, file)
+    assert response.status_code == 200
+    assert '<h2 class="success">Import terminé</h2>' in response.text
+    assert read_table_cells(response.text) == ["Journées", "1", "Valeurs", "2"]
+    assert "Rien n'a été écarté." in response.text
+    assert read_entry(database_path, date(2026, 3, 14))["values"] == {1: 2.5, 3: 30}
+    # Le fichier donne un lieu précis : il n'en reste aucune copie.
+    assert list(database_path.parent.iterdir()) == [database_path]
+    # Comme après un redémarrage, une nouvelle application lit les mêmes choix.
+    new_client = create_app(database_path, lambda: TODAY).test_client()
+    for html in (response.text, new_client.get("/import").text):
+        assert read_weather_choices(html) == WEATHER_CHOICES
+
+
+def test_second_weather_file_adds_nothing(filled_client: FlaskClient) -> None:
+    for expected in ("1", "0"):
+        file = make_weather_file(WEATHER_FILE_TITLES, ["2026-03-14", "", "3"])
+        html = submit_weather_file(filled_client, file).text
+        assert read_table_cells(html)[1::2] == [expected] * 2
+        assert "Rien n'a été écarté." in html
+
+
+def test_weather_lists_what_is_left_out(filled_client: FlaskClient) -> None:
+    titles = [WEATHER_FILE_TITLES[0], "rain_sum (mm)", "precipitation_sum (mm)"]
+    file = make_weather_file(
+        titles, ["2026-03-14", "<b>", "1", "1"], ["2026-03-15", "3600", "1", "1"]
+    )
+    html = submit_weather_file(filled_client, file).text
+    assert "absentes du fichier : weather_code (wmo code).</p>" in html
+    assert "non importées : rain_sum (mm), precipitation_sum (mm).</p>" in html
+    assert "Non repris : 2" in html
+    assert read_table_cells(html)[4:] == [
+        *("2026-03-14", "durée de soleil", "&lt;b&gt;"),
+        "« durée de soleil » attend un nombre, comme 12,5 ou -3, et non « &lt;b&gt; ».",
+        *("2026-03-15", "toutes", "–"),
+        "La journée n&#39;est pas finie : ses valeurs sont des prévisions.",
+    ]
+
+
+def test_weather_refusal_keeps_the_choices_on_screen_only(
+    filled_client: FlaskClient, database_path: Path
+) -> None:
+    saved = {"weather_code": "1"}
+    first = make_weather_file(WEATHER_FILE_TITLES, ["2026-03-14", "1", "0"])
+    _ = submit_weather_file(filled_client, first, saved)
+    fahrenheit = ["temperature_2m_mean (°F)"]
+    for file, choices, message in [
+        (BytesIO(b"date;pas"), WEATHER_CHOICES, "Le fichier ne vient pas d&#39;Open"),
+        (
+            make_weather_file(fahrenheit, ["2026-03-13", "50"]),
+            {"temperature_2m_mean": "3"},
+            "au lieu de « temperature_2m_mean (°C) »",
+        ),
+    ]:
+        response = submit_weather_file(filled_client, file, choices)
+        assert response.status_code == 422
+        assert "Rien n&#39;a été importé." in response.text
+        assert message in response.text
+        assert "Import terminé" not in response.text
+        assert read_weather_choices(response.text) == choices
+        assert read_weather_choices(filled_client.get("/import").text) == saved
+    with closing(connect(database_path)) as connection:
+        assert list_days(connection) == {date(2026, 3, 14)}
+
+
+@pytest.mark.parametrize(
+    ("choices", "field", "message"),
+    [
+        ({}, "weather_code", "Choisissez une mesure pour au moins une colonne."),
+        (
+            {"weather_code": "1", "sunshine_duration": "1"},
+            "sunshine_duration",
+            "Cette mesure reçoit déjà la colonne « code de temps ».",
+        ),
+        # La mesure 2 est un texte, et la 99 n'existe pas.
+        ({"weather_code": "2"}, "weather_code", "La mesure choisie n&#39;existe plus."),
+        (
+            {"weather_code": "99"},
+            "weather_code",
+            "La mesure choisie n&#39;existe plus.",
+        ),
+    ],
+)
+def test_weather_explains_wrong_choices_next_to_the_field(
+    filled_client: FlaskClient,
+    database_path: Path,
+    choices: dict[str, str],
+    field: str,
+    message: str,
+) -> None:
+    file = make_weather_file(WEATHER_FILE_TITLES, ["2026-03-14", "1", "0"])
+    response = submit_weather_file(filled_client, file, choices)
+    assert response.status_code == 422
+    assert f'<p id="{field}-error" role="alert">{message}</p>' in response.text
+    assert response.text.count('role="alert"') == 1
+    with closing(connect(database_path)) as connection:
+        assert list_days(connection) == set()
+
+
+def test_weather_needs_a_file(filled_client: FlaskClient) -> None:
+    response = submit(filled_client, "/import/weather", **WEATHER_CHOICES)
+    assert response.status_code == 422
+    message = '<p id="weather-file-error" role="alert">Aucun fichier n&#39;est choisi.'
+    assert message in response.text
+    assert read_weather_choices(response.text) == WEATHER_CHOICES
+
+
+def test_weather_explains_a_database_error(
+    filled_client: FlaskClient, database_path: Path
+) -> None:
+    database_path.unlink()
+    file = make_weather_file(WEATHER_FILE_TITLES, ["2026-03-14", "1", "0"])
+    response = submit_weather_file(filled_client, file)
+    assert response.status_code == 500
+    assert "La base a refusé l&#39;enregistrement" in response.text
+    assert '<a href="/import">Recommencer' in response.text
+
+
+def test_weather_refuses_other_sites(
+    filled_client: FlaskClient, database_path: Path
+) -> None:
+    file = make_weather_file(WEATHER_FILE_TITLES, ["2026-03-14", "1", "0"])
+    response = submit_weather_file(filled_client, file, origin="https://example.com")
+    assert response.status_code == 403
+    with closing(connect(database_path)) as connection:
+        assert list_days(connection) == set()
+
+
+def test_deleted_measure_is_no_longer_offered_for_the_weather(
+    filled_client: FlaskClient,
+) -> None:
+    file = make_weather_file(WEATHER_FILE_TITLES, ["2026-03-14", "", "0"])
+    _ = submit_weather_file(filled_client, file)
+    deletion = {"label": "météo – température", "value_count": "0"}
+    response = submit(filled_client, "/measures/1/deletion", **deletion)
+    assert response.status_code < 400
+    html = filled_client.get("/import").text
+    assert read_weather_choices(html) == {"weather_code": "3"}
 
 
 @pytest.fixture

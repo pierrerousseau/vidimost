@@ -1,17 +1,19 @@
-"""Enregistrement de l'historique repris du tableur."""
+"""Enregistrement de ce qui est repris d'un tableur ou d'un fichier Open-Meteo."""
 
 import sqlite3
 from collections.abc import Iterable, Mapping, Sequence
 from datetime import date
 from typing import TypedDict
 
-from vidimost.display import VALUE_TYPE_LABELS, format_value
-from vidimost.errors import SpreadsheetError
+from vidimost.display import VALUE_TYPE_LABELS, WEATHER_LABELS, format_value
+from vidimost.errors import SpreadsheetError, WeatherFileError
 from vidimost.history import COMMENT_NAME, DAY_SHEET, History
+from vidimost.open_meteo import Weather
 from vidimost.repository import (
     ImportedMeasure,
     ImportRejection,
     Measure,
+    WeatherColumn,
     insert_day_comments,
     insert_days,
     insert_group,
@@ -22,6 +24,7 @@ from vidimost.repository import (
     list_groups,
     list_measure_values,
     list_measures,
+    replace_weather_measures,
 )
 
 # Groupe et nom, qui désignent ensemble une mesure dans le tableur.
@@ -36,6 +39,14 @@ class ImportReport(TypedDict):
     days: int
     values: int
     comments: int
+    rejections: list[ImportRejection]
+
+
+class WeatherReport(TypedDict):
+    """Ce que l'import de la météo a ajouté, puis ce qu'il n'a pas repris."""
+
+    days: int
+    values: int
     rejections: list[ImportRejection]
 
 
@@ -212,4 +223,66 @@ def import_history(connection: sqlite3.Connection, history: History) -> ImportRe
         "values": len(values),
         "comments": sum(map(len, day_comments.values())),
         "rejections": history["rejections"] + value_rejections + day_rejections,
+    }
+
+
+def check_weather_measures(
+    connection: sqlite3.Connection, measure_ids: Iterable[int]
+) -> None:
+    """Un choix vers une mesure supprimée se perdrait sinon sans rien dire."""
+    number_ids = {
+        measure["id"]
+        for measure in list_measures(connection)
+        if measure["value_type"] == "number"
+    }
+    if not number_ids.issuperset(measure_ids):
+        raise WeatherFileError(
+            "Une mesure choisie n'existe plus, ou n'est pas de type nombre."
+        )
+
+
+def find_new_weather(
+    connection: sqlite3.Connection,
+    weather: Weather,
+    measure_ids: Mapping[WeatherColumn, int],
+) -> tuple[list[tuple[int, date, float | str]], list[ImportRejection]]:
+    new_values: list[tuple[int, date, float | str]] = []
+    rejections: list[ImportRejection] = []
+    for name, values in weather["values"].items():
+        measure_id = measure_ids[name]
+        known = list_measure_values(connection, measure_id)
+        additions, conflicts = find_additions(known, values)
+        new_values += [(measure_id, day, value) for day, value in additions.items()]
+        rejections += [
+            reject_conflict(
+                # La date comme dans le fichier, et la valeur après conversion.
+                conflict["key"].isoformat(),
+                WEATHER_LABELS[name],
+                conflict["known"],
+                conflict["imported"],
+            )
+            for conflict in conflicts
+        ]
+    return new_values, rejections
+
+
+def import_weather(
+    connection: sqlite3.Connection,
+    weather: Weather,
+    measure_ids: Mapping[WeatherColumn, int],
+) -> WeatherReport:
+    """Retient les choix et ajoute les valeurs qui manquent, ou ne change rien."""
+    with connection:
+        # Même raison que dans `import_history`.
+        _ = connection.execute("BEGIN IMMEDIATE")
+        check_weather_measures(connection, measure_ids.values())
+        replace_weather_measures(connection, measure_ids)
+        values, rejections = find_new_weather(connection, weather, measure_ids)
+        new_days = sorted({day for _, day, _ in values} - list_days(connection))
+        insert_days(connection, new_days)
+        insert_values(connection, values)
+    return {
+        "days": len(new_days),
+        "values": len(values),
+        "rejections": weather["rejections"] + rejections,
     }

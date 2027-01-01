@@ -18,6 +18,17 @@ type CommentCategory = Literal["positive", "negative"]
 # jamais absente.
 type DayComments = dict[CommentCategory, list[str]]
 type Color = Literal["red", "orange", "yellow", "green", "blue", "gray"]
+# Colonnes que l'import d'un fichier Open-Meteo sait reprendre, sous le nom qu'elles y
+# ont sans leur unité.
+type WeatherColumn = Literal[
+    "weather_code",
+    "sunshine_duration",
+    "temperature_2m_mean",
+    "temperature_2m_max",
+    "temperature_2m_min",
+    "precipitation_sum",
+    "precipitation_hours",
+]
 
 # Modificateurs de date de SQLite qui mènent d'une journée au début de sa période :
 # https://www.sqlite.org/lang_datefunc.html. Une semaine commence six jours avant son
@@ -134,9 +145,9 @@ class ImportedMeasure(TypedDict):
 
 
 class ImportRejection(TypedDict):
-    """Contenu du tableur qui n'est pas repris."""
+    """Contenu d'un fichier importé qui n'est pas repris."""
 
-    # Date, telle que le tableur l'affiche.
+    # Date, telle que le fichier l'affiche.
     moment: str
     column: str
     content: str
@@ -167,6 +178,11 @@ class ColorRow(ColorChoice):
 
 class ThresholdRow(Thresholds):
     id: int
+
+
+class WeatherColumnRow(TypedDict):
+    id: int
+    weather_column: WeatherColumn
 
 
 class NumberRow(TypedDict):
@@ -292,6 +308,13 @@ def list_thresholds(connection: sqlite3.Connection) -> dict[int, Thresholds]:
         }
         for row in rows
     }
+
+
+def list_weather_measures(connection: sqlite3.Connection) -> dict[WeatherColumn, int]:
+    """Rend la mesure qui reçoit chaque colonne, pour celles qui en ont une."""
+    query = "SELECT id, weather_column FROM measure WHERE weather_column IS NOT NULL"
+    rows = cast(list[WeatherColumnRow], read_rows(connection, query))
+    return {row["weather_column"]: row["id"] for row in rows}
 
 
 def list_periods(connection: sqlite3.Connection, period_type: PeriodType) -> list[date]:
@@ -581,8 +604,19 @@ def list_day_comments(connection: sqlite3.Connection) -> dict[date, DayComments]
     return group_comments(cast(list[DayCommentRow], read_rows(connection, query)))
 
 
-# Les fonctions `insert_*` ne valident rien : l'appelant ouvre la transaction, pour
-# pouvoir y réunir plusieurs ajouts.
+# Les fonctions `insert_*` et `replace_*` ne valident rien : l'appelant ouvre la
+# transaction, pour pouvoir y réunir plusieurs écritures.
+
+
+def replace_weather_measures(
+    connection: sqlite3.Connection, measure_ids: Mapping[WeatherColumn, int]
+) -> None:
+    """Remplace tous les choix : une colonne absente n'est plus importée."""
+    # Vider d'abord permet à deux mesures d'échanger leurs colonnes.
+    _ = connection.execute("UPDATE measure SET weather_column = NULL")
+    _ = connection.executemany(
+        "UPDATE measure SET weather_column = ? WHERE id = ?", measure_ids.items()
+    )
 
 
 def insert_days(connection: sqlite3.Connection, days: Iterable[date]) -> None:

@@ -1,0 +1,8 @@
+{% extends "base.html" %}
+{% set menu_entry = "import" %}
+{% block title %}Importer{% endblock %}
+{% block content %}
+      <h1>Importer</h1>
+      <p role="alert">{{ message }}</p>
+      <p><a href="{{ url_for('show_import') }}">Recommencer l'import</a></p>
+{% endblock %}

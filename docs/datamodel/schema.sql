@@ -39,6 +39,13 @@ CREATE TABLE measure (
         high_color IS NULL
         OR (value_type = 'number' AND high_color IN ('red', 'orange', 'yellow', 'green', 'blue', 'gray'))
     ),
+    weather_column TEXT CHECK (
+        weather_column IS NULL
+        OR (value_type = 'number' AND weather_column IN (
+            'weather_code', 'sunshine_duration', 'temperature_2m_mean', 'temperature_2m_max',
+            'temperature_2m_min', 'precipitation_sum', 'precipitation_hours'
+        ))
+    ),
     UNIQUE (group_id, name),
     UNIQUE (id, value_type),
     -- Même type des deux côtés : le poids d'un nombre est un nombre.
@@ -49,6 +56,7 @@ CREATE TABLE measure (
     )
 ) STRICT;
 CREATE INDEX measure_weight_idx ON measure (weight_id, value_type);
+CREATE UNIQUE INDEX measure_weather_column_idx ON measure (weather_column);
 
 CREATE TABLE measure_summary (
     measure_id    INTEGER NOT NULL,

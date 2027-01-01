@@ -15,6 +15,7 @@ from vidimost.repository import (
     SimpleSummaryType,
     SummaryType,
     ValueType,
+    WeatherColumn,
 )
 
 # Place d'une couleur dans les valeurs d'une mesure, nommée comme dans `ColorChoice`.
@@ -74,6 +75,16 @@ COLOR_THRESHOLDS: dict[ColorPosition, ThresholdPosition] = {
     "low_color": "low_threshold",
     "middle_color": "middle_threshold",
     "high_color": "high_threshold",
+}
+# Noms affichés des colonnes d'un fichier Open-Meteo, dans l'ordre du formulaire.
+WEATHER_LABELS: dict[WeatherColumn, str] = {
+    "weather_code": "code de temps",
+    "sunshine_duration": "durée de soleil",
+    "temperature_2m_mean": "température moyenne",
+    "temperature_2m_max": "température maximale",
+    "temperature_2m_min": "température minimale",
+    "precipitation_sum": "précipitations",
+    "precipitation_hours": "durée de précipitations",
 }
 # Affiché quand un résumé n'a pas de résultat, pour le distinguer de zéro.
 NO_RESULT = "–"

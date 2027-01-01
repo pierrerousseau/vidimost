@@ -4,7 +4,7 @@
 {% block title %}Importer{% endblock %}
 {% block content %}
       <h1>Importer</h1>
-      {% if report %}
+      {% if outcome %}
       <section>
         <h2 class="success">Import terminé</h2>
         <table>
@@ -15,7 +15,7 @@
             </tr>
           </thead>
           <tbody>
-            {% for label, count in additions.items() %}
+            {% for label, count in outcome.additions.items() %}
             <tr>
               <td>{{ label }}</td>
               <td>{{ count }}</td>
@@ -23,8 +23,14 @@
             {% endfor %}
           </tbody>
         </table>
-        {% if report.rejections %}
-        <h2>Non repris : {{ report.rejections | length }}</h2>
+        {% if outcome.missing_columns %}
+        <p class="warning">Colonnes associées à une mesure, mais absentes du fichier : {{ outcome.missing_columns | join(", ") }}.</p>
+        {% endif %}
+        {% if outcome.unused_columns %}
+        <p class="info">Colonnes du fichier non importées : {{ outcome.unused_columns | join(", ") }}.</p>
+        {% endif %}
+        {% if outcome.rejections %}
+        <h2>Non repris : {{ outcome.rejections | length }}</h2>
         <p class="warning">Cette liste n'est pas conservée : notez ce que vous voulez corriger avant de quitter la page.</p>
         <table>
           <thead>
@@ -36,7 +42,7 @@
             </tr>
           </thead>
           <tbody>
-            {% for rejection in report.rejections %}
+            {% for rejection in outcome.rejections %}
             <tr>
               <td>{{ rejection.moment }}</td>
               <td>{{ rejection.column }}</td>
@@ -57,9 +63,37 @@
         <p class="warning">L'import reconnaît une mesure à son groupe et à son nom. Si vous avez changé l'un des deux dans Vidimost, changez-le aussi dans le tableur : sinon, l'import créera la mesure en double.</p>
         <p>
           <label for="file">Tableur au format .ods</label>
-          <input type="file" id="file" name="file" accept=".ods" required{{ error_attributes("file", error) }}>
+          <input type="file" id="file" name="file" accept=".ods" required{{ error_attributes("file", errors.file) }}>
         </p>
-        {{ error_message("file", error) }}
+        {{ error_message("file", errors.file) }}
         <button>Importer</button>
       </form>
+      <h2>Importer la météo</h2>
+      {% if measure_labels %}
+      <form method="post" action="{{ url_for('submit_weather') }}" enctype="multipart/form-data" autocomplete="off">
+        <p>Le fichier vient d'Open-Meteo, au format CSV, avec des valeurs par jour pour un seul lieu. Ce que Vidimost contient déjà n'est jamais remplacé. La journée en cours et les jours futurs sont écartés.</p>
+        <p>Choisissez la mesure qui reçoit chaque colonne. Après un import réussi, vos choix sont retenus pour la fois suivante.</p>
+        {% for name, label in weather_labels.items() %}
+        <p>
+          <label for="{{ name }}">{{ label | capitalize }} : {{ weather_titles[name] }}</label>
+          <select id="{{ name }}" name="{{ name }}"{{ error_attributes(name, errors[name]) }}>
+            <option value="">Ne pas importer</option>
+            {% for measure_id, measure_label in measure_labels.items() %}
+            <option value="{{ measure_id }}"{% if measure_id | string == weather_input[name] %} selected{% endif %}>{{ measure_label }}</option>
+            {% endfor %}
+          </select>
+        </p>
+        {{ error_message(name, errors[name]) }}
+        {% endfor %}
+        <p>La durée de soleil est enregistrée en heures, et les codes de temps 1, 2 et 3 deviennent 10, 20 et 30.</p>
+        <p>
+          <label for="weather-file">Fichier au format .csv</label>
+          <input type="file" id="weather-file" name="file" accept=".csv" required{{ error_attributes("weather-file", errors["weather-file"]) }}>
+        </p>
+        {{ error_message("weather-file", errors["weather-file"]) }}
+        <button>Importer la météo</button>
+      </form>
+      {% else %}
+      <p class="info">Aucune mesure de type nombre n'existe. <a href="{{ url_for('show_measures') }}">Créez-en une</a> pour pouvoir y importer la météo.</p>
+      {% endif %}
 {% endblock %}

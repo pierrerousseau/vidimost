@@ -13,6 +13,7 @@ from vidimost.display import (
     COLOR_THRESHOLDS,
     COMMENT_CATEGORY_LABELS,
     SUMMARY_TYPE_LABELS,
+    WEATHER_LABELS,
     format_number,
     label_measures,
 )
@@ -28,6 +29,7 @@ from vidimost.repository import (
     SimpleSummaryType,
     SummaryChoice,
     Thresholds,
+    WeatherColumn,
 )
 
 # Limites du modèle de données.
@@ -625,3 +627,46 @@ def parse_threshold_inputs(inputs: Mapping[int, ColorInput]) -> dict[int, Thresh
         }
         for id, color_input in inputs.items()
     }
+
+
+def make_weather_input(
+    measure_ids: Mapping[WeatherColumn, int],
+) -> dict[WeatherColumn, str]:
+    """Rend chaque colonne, avec un texte vide pour celles qui ne sont pas importées."""
+    return {
+        name: str(measure_ids[name]) if name in measure_ids else ""
+        for name in WEATHER_LABELS
+    }
+
+
+def read_weather_input(fields: Mapping[str, str]) -> dict[WeatherColumn, str]:
+    return {name: fields.get(name, "") for name in WEATHER_LABELS}
+
+
+def check_weather_input(
+    weather_input: Mapping[WeatherColumn, str], measure_ids: Collection[int]
+) -> dict[WeatherColumn, str]:
+    """Rend le message à afficher pour chaque colonne refusée."""
+    chosen: dict[WeatherColumn, str] = {
+        name: text for name, text in weather_input.items() if text
+    }
+    if not chosen:
+        first_name = next(iter(WEATHER_LABELS))
+        return {first_name: "Choisissez une mesure pour au moins une colonne."}
+    known_ids = set(map(str, measure_ids))
+    errors: dict[WeatherColumn, str] = {}
+    receivers: dict[str, WeatherColumn] = {}
+    for name, text in chosen.items():
+        if text not in known_ids:
+            errors[name] = "La mesure choisie n'existe plus."
+        elif receivers.setdefault(text, name) != name:
+            label = WEATHER_LABELS[receivers[text]]
+            errors[name] = f"Cette mesure reçoit déjà la colonne « {label} »."
+    return errors
+
+
+def parse_weather_input(
+    weather_input: Mapping[WeatherColumn, str],
+) -> dict[WeatherColumn, int]:
+    """Suppose des choix acceptés par `check_weather_input`."""
+    return {name: int(text) for name, text in weather_input.items() if text}

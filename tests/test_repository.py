@@ -8,6 +8,7 @@ from typing import cast
 import pytest
 
 from vidimost.database import connect
+from vidimost.open_meteo import WEATHER_TITLES
 from vidimost.repository import (
     ColorChoice,
     CommentCategory,
@@ -22,6 +23,7 @@ from vidimost.repository import (
     SummaryChoice,
     Thresholds,
     ValuesChangedError,
+    WeatherColumn,
     WeightInUseError,
     create_group,
     create_measure,
@@ -39,8 +41,10 @@ from vidimost.repository import (
     list_summary_choices,
     list_thresholds,
     list_tracked_measures,
+    list_weather_measures,
     list_year_values,
     read_daily_entry,
+    replace_weather_measures,
     update_color_choices,
     update_daily_entry,
     update_measure_settings,
@@ -1093,3 +1097,60 @@ def test_delete_group_only_removes_an_empty_one(
     delete_measure(settings_connection, 14, 1)
     delete_group(settings_connection, 3)
     assert list(list_names(settings_connection)) == ["jeux", "sport"]
+
+
+def test_every_weather_column_can_be_received(connection: sqlite3.Connection) -> None:
+    create_group(connection, "météo")
+    for name in WEATHER_TITLES:
+        create_measure(connection, make_measure(1, name))
+    assert list_weather_measures(connection) == {}
+    choices: dict[WeatherColumn, int] = {
+        name: id for id, name in enumerate(WEATHER_TITLES, start=1)
+    }
+    replace_weather_measures(connection, choices)
+    assert list_weather_measures(connection) == choices
+
+
+def test_weather_choices_are_replaced_as_a_whole(
+    settings_connection: sqlite3.Connection,
+) -> None:
+    replace_weather_measures(
+        settings_connection,
+        {"weather_code": 10, "sunshine_duration": 11, "precipitation_sum": 12},
+    )
+    # Deux mesures échangent leurs colonnes, et la troisième perd la sienne.
+    swapped: dict[WeatherColumn, int] = {"weather_code": 11, "sunshine_duration": 10}
+    replace_weather_measures(settings_connection, swapped)
+    assert list_weather_measures(settings_connection) == swapped
+    replace_weather_measures(settings_connection, {})
+    assert list_weather_measures(settings_connection) == {}
+
+
+def test_text_measure_cannot_receive_the_weather(
+    settings_connection: sqlite3.Connection,
+) -> None:
+    choices: dict[WeatherColumn, int] = {"weather_code": 10, "sunshine_duration": 14}
+    with pytest.raises(sqlite3.IntegrityError, match="CHECK"), settings_connection:
+        replace_weather_measures(settings_connection, choices)
+    assert list_weather_measures(settings_connection) == {}
+
+
+def test_weather_choice_follows_a_renamed_or_moved_measure(
+    settings_connection: sqlite3.Connection,
+) -> None:
+    replace_weather_measures(settings_connection, {"weather_code": 12})
+    settings_connection.commit()
+    update_measure_settings(settings_connection, {}, {12: make_settings(3, "temps")})
+    assert list_names(settings_connection)["météo"] == ["ciel", "temps"]
+    assert list_weather_measures(settings_connection) == {"weather_code": 12}
+
+
+def test_deleted_measure_frees_its_weather_column(
+    settings_connection: sqlite3.Connection,
+) -> None:
+    replace_weather_measures(
+        settings_connection, {"weather_code": 12, "sunshine_duration": 13}
+    )
+    settings_connection.commit()
+    delete_measure(settings_connection, 12, 0)
+    assert list_weather_measures(settings_connection) == {"sunshine_duration": 13}

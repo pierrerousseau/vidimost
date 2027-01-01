@@ -20,6 +20,7 @@ from vidimost.database import (
     update_database,
 )
 from vidimost.errors import StartupError
+from vidimost.repository import list_weather_measures
 
 TODAY = date(2026, 12, 28)
 SCHEMA_PATH = Path(__file__).resolve().parent.parent / "docs/datamodel/schema.sql"
@@ -77,7 +78,7 @@ def test_create_database_marks_file_and_keeps_it_private(tmp_path: Path) -> None
     assert read_mode(path) == 0o600
     with closing(sqlite3.connect(path)) as connection:
         assert read_rows(connection, "PRAGMA application_id") == [(0x56494449,)]
-        assert read_rows(connection, "PRAGMA user_version") == [(5,)]
+        assert read_rows(connection, "PRAGMA user_version") == [(6,)]
 
 
 @pytest.fixture
@@ -210,7 +211,7 @@ def test_copy_database_keeps_everything_and_stays_private(filled_path: Path) -> 
     # Contrôle la marque et le numéro de version, absents de `dump`.
     check_database(copy_path)
     with closing(connect(copy_path)) as connection:
-        assert read_version(connection) == 5
+        assert read_version(connection) == 6
     assert read_mode(copy_path) == 0o600
     assert filled_path.read_bytes() == before
 
@@ -567,7 +568,7 @@ def test_second_version_keeps_its_colors_and_accepts_gray(
         FROM measure ORDER BY id
     """
     with closing(sqlite3.connect(path)) as connection:
-        assert read_version(connection) == 5
+        assert read_version(connection) == 6
         assert read_rows(connection, query) == [
             ("red", None, "blue", -1.5),
             (None, None, None, None),
@@ -640,10 +641,39 @@ def test_fourth_version_loses_only_its_period_comments(
     before = read_tables(path)
     assert all(before.values())
 
-    copy_path = update_database(path, TODAY)
+    with use_old_migrations(tmp_path, 5, monkeypatch):
+        copy_path = update_database(path, TODAY)
     assert copy_path is not None
     assert read_tables(copy_path) == before
     assert before.pop("period_comment") == [("week", "2026-01-05", "semaine humide")]
+    assert read_tables(path) == before
+
+
+def test_fifth_version_keeps_everything_and_imports_no_weather(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    path = tmp_path / "essai.db"
+    create_old_database(path, 1, monkeypatch)
+    with closing(connect(path)) as connection:
+        _ = connection.executescript(FIRST_VERSION_ROWS)
+    with (
+        use_old_migrations(tmp_path, 5, monkeypatch),
+        closing(connect(path)) as connection,
+    ):
+        apply_migrations(connection)
+    before = read_tables(path)
+    assert all(before.values())
+
+    assert update_database(path, TODAY) is not None
+    with closing(connect(path)) as connection:
+        assert list_weather_measures(connection) == {}
+        # Sans la nouvelle colonne, rien ne doit distinguer la base de l'ancienne.
+        _ = connection.executescript(
+            """
+            DROP INDEX measure_weather_column_idx;
+            ALTER TABLE measure DROP COLUMN weather_column;
+            """
+        )
     assert read_tables(path) == before
 
 
@@ -687,9 +717,11 @@ def test_measure_accepts_any_part_of_color_settings(
         NUMBER | {"low_threshold": 1, "middle_threshold": 1},
         NUMBER | {"middle_threshold": 2, "high_threshold": 1},
         NUMBER | {"low_threshold": 2, "high_threshold": 2},
+        NUMBER | {"weather_column": "wind_speed_10m_max"},
+        TEXT | {"weather_column": "weather_code"},
     ],
 )
-def test_measure_refuses_wrong_color_settings(
+def test_measure_refuses_wrong_settings(
     connection: sqlite3.Connection, settings: dict[str, object]
 ) -> None:
     with pytest.raises(sqlite3.IntegrityError, match="CHECK"):

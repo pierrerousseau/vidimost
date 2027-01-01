@@ -2,7 +2,7 @@
 
 Vidimost conserve des données relevées chaque jour (sommeil, météo, sport…), calcule leurs résumés par semaine, par mois et par année, et montre leur évolution. Il s'utilise dans le navigateur. Le programme et les données restent sur votre machine.
 
-Vidimost permet de créer, de modifier, d'ordonner et de supprimer ses groupes et ses mesures, d'importer l'historique d'un tableur, de saisir, de commenter et de corriger ses journées, de consulter leurs résumés et leurs commentaires, et de voir l'évolution d'une mesure. Les [specs](docs/specs/README.md) décrivent chaque fonction en détail.
+Vidimost permet de créer, de modifier, d'ordonner et de supprimer ses groupes et ses mesures, d'importer l'historique d'un tableur et la météo d'un fichier Open-Meteo, de saisir, de commenter et de corriger ses journées, de consulter leurs résumés et leurs commentaires, et de voir l'évolution d'une mesure. Les [specs](docs/specs/README.md) décrivent chaque fonction en détail.
 
 ## Installer
 
@@ -113,6 +113,24 @@ Vidimost crée les groupes et les mesures qui manquent. Il reconnaît une mesure
 Vous pouvez importer le fichier plusieurs fois, car ce que Vidimost contient déjà n'est jamais remplacé. Ce qui n'a pas pu être repris est listé à la fin, avec la raison.
 
 Pour un premier essai, utilisez une autre base, comme indiqué ci-dessous.
+
+## Importer la météo
+
+La page « Importer » reprend aussi un fichier CSV d'[Open-Meteo](https://open-meteo.com). Sur ce site, demandez des valeurs par jour pour un seul lieu, avec votre fuseau horaire, et gardez les unités proposées. L'import reconnaît ces colonnes :
+
+| Colonne du fichier | Valeur enregistrée |
+|---|---|
+| `weather_code` | le code de temps ; 1, 2 et 3 deviennent 10, 20 et 30 |
+| `sunshine_duration` | la durée de soleil, en heures, arrondie au dixième |
+| `temperature_2m_mean`, `temperature_2m_max`, `temperature_2m_min` | la température moyenne, maximale ou minimale, en °C |
+| `precipitation_sum` | les précipitations, en mm |
+| `precipitation_hours` | la durée de précipitations, en heures |
+
+Créez d'abord vos mesures, de type nombre. Choisissez ensuite, pour chaque colonne, la mesure qui la reçoit, ou « Ne pas importer ». Vidimost retient vos choix après un import réussi, même si vous renommez une mesure.
+
+Seules les journées terminées sont reprises : les valeurs du jour et des jours suivants sont des prévisions. Ce que Vidimost contient déjà n'est jamais remplacé, donc vous pouvez importer le même fichier plusieurs fois. Ce qui n'a pas pu être repris est listé à la fin, avec la raison.
+
+Vidimost ne contrôle pas le lieu : vérifiez que le fichier est bien celui de votre ville.
 
 ## Vos données
 

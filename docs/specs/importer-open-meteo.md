@@ -1,6 +1,6 @@
 # Spec : Importer la météo depuis un fichier Open-Meteo
 
-- **Statut :** Validée
+- **Statut :** Implémentée
 - **Issue :** à créer
 - **Mis à jour le :** 2027-01-01
 - **Références :** `EX-01`, `EX-02` ([PRD](../prd/produit.md)), [ADR-0006](../adr/0006-acceder-aux-donnees-en-sql-direct.md), [dictionnaire de données](../datamodel/dd.md) (`colonne-météo`)
@@ -52,23 +52,23 @@ Dans les cas suivants, l'import est refusé avec un message qui nomme la cause, 
 
 ## Critères d'acceptation
 
-- [ ] **CA-1 :** Quand j'importe un fichier dont les 7 colonnes sont associées, alors chaque journée terminée a ses 7 valeurs dans les mesures choisies.
-- [ ] **CA-2 :** Quand la durée de soleil est `9000.00`, alors la valeur enregistrée est 2,5 ; quand elle est `12000.00`, 3,3 ; quand elle est `0.00`, zéro.
-- [ ] **CA-3 :** Quand le code de temps est 1, 2 ou 3, alors la valeur est 10, 20 ou 30 ; quand il est 0 ou 61, alors il est inchangé.
-- [ ] **CA-4 :** Quand je reviens sur la page après un import réussi, même après avoir renommé une mesure ou relancé Vidimost, alors mes choix sont déjà faits.
-- [ ] **CA-5 :** Quand j'importe deux fois le même fichier, alors le second import n'ajoute rien et ne liste aucune valeur déjà reprise.
-- [ ] **CA-6 :** Quand une valeur diffère de celle de Vidimost, alors celle de Vidimost est gardée et l'autre est listée avec sa date, sa colonne et la raison.
-- [ ] **CA-7 :** Quand le fichier contient aujourd'hui et des jours futurs, alors aucune de leurs valeurs n'est enregistrée et chacun de ces jours est listé une fois.
-- [ ] **CA-8 :** Quand une journée a déjà d'autres valeurs ou des commentaires, alors ils sont inchangés après l'import.
-- [ ] **CA-9 :** Quand une case est vide, illisible, ou qu'une colonne manque ou n'est pas associée, alors le reste est importé et la page signale ce qui doit l'être.
-- [ ] **CA-10 :** Quand l'import est refusé pour l'une des raisons ci-dessus, alors un message nomme la cause, et la base et les choix retenus sont inchangés.
-- [ ] **CA-11 :** Quand je supprime une mesure associée, alors la suppression réussit et sa colonne revient à « Ne pas importer ».
-- [ ] **CA-12 :** Quand je mets à jour une base existante, alors toutes ses données sont identiques et l'import du tableur fonctionne comme avant.
+- [x] **CA-1 :** Quand j'importe un fichier dont les 7 colonnes sont associées, alors chaque journée terminée a ses 7 valeurs dans les mesures choisies.
+- [x] **CA-2 :** Quand la durée de soleil est `9000.00`, alors la valeur enregistrée est 2,5 ; quand elle est `12000.00`, 3,3 ; quand elle est `0.00`, zéro.
+- [x] **CA-3 :** Quand le code de temps est 1, 2 ou 3, alors la valeur est 10, 20 ou 30 ; quand il est 0 ou 61, alors il est inchangé.
+- [x] **CA-4 :** Quand je reviens sur la page après un import réussi, même après avoir renommé une mesure ou relancé Vidimost, alors mes choix sont déjà faits.
+- [x] **CA-5 :** Quand j'importe deux fois le même fichier, alors le second import n'ajoute rien et ne liste aucune valeur déjà reprise.
+- [x] **CA-6 :** Quand une valeur diffère de celle de Vidimost, alors celle de Vidimost est gardée et l'autre est listée avec sa date, sa colonne et la raison.
+- [x] **CA-7 :** Quand le fichier contient aujourd'hui et des jours futurs, alors aucune de leurs valeurs n'est enregistrée et chacun de ces jours est listé une fois.
+- [x] **CA-8 :** Quand une journée a déjà d'autres valeurs ou des commentaires, alors ils sont inchangés après l'import.
+- [x] **CA-9 :** Quand une case est vide, illisible, ou qu'une colonne manque ou n'est pas associée, alors le reste est importé et la page signale ce qui doit l'être.
+- [x] **CA-10 :** Quand l'import est refusé pour l'une des raisons ci-dessus, alors un message nomme la cause, et la base et les choix retenus sont inchangés.
+- [x] **CA-11 :** Quand je supprime une mesure associée, alors la suppression réussit et sa colonne revient à « Ne pas importer ».
+- [x] **CA-12 :** Quand je mets à jour une base existante, alors toutes ses données sont identiques et l'import du tableur fonctionne comme avant.
 
 ## Repères techniques
 
 - Le fichier commence par deux lignes sur le lieu et une ligne vide ; le tableau quotidien vient ensuite. Son nom varie et ne sert pas à le reconnaître.
-- Retenir les choix demande la migration décrite dans le [modèle physique](../datamodel/mpd.md) (« Évolution à appliquer »), et `docs/datamodel/schema.sql` change avec elle.
+- Retenir les choix demande la migration décrite dans le [modèle physique](../datamodel/mpd.md) (`weather_column`), et `docs/datamodel/schema.sql` change avec elle.
 - Les vrais fichiers ne doivent jamais être versionnés : leur nom et leur contenu donnent un lieu précis. Les tests utilisent un fichier fictif.
 
 ## Questions ouvertes
