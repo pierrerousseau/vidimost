@@ -3,7 +3,7 @@
 - **Statut :** Contrôlée
 - **Issue :** à créer
 - **Mis à jour le :** 2027-01-01
-- **Références :** `EX-01`, `EX-02` ([PRD](../prd/produit.md)), [ADR-0006](../adr/0006-acceder-aux-donnees-en-sql-direct.md), [dictionnaire de données](../datamodel/dd.md) (`colonne-météo`)
+- **Références :** `EX-12`, `EX-01`, `EX-02` ([PRD](../prd/produit.md)), [ADR-0006](../adr/0006-acceder-aux-donnees-en-sql-direct.md), [dictionnaire de données](../datamodel/dd.md) (`colonne-météo`)
 - **Dépend de :** [Importer l'historique du tableur](importer-historique.md), [Mettre à jour une base existante sans risque](mettre-a-jour-base.md)
 
 ## User story
@@ -70,7 +70,3 @@ Dans les cas suivants, l'import est refusé avec un message qui nomme la cause, 
 - Le fichier commence par deux lignes sur le lieu et une ligne vide ; le tableau quotidien vient ensuite. Son nom varie et ne sert pas à le reconnaître.
 - Retenir les choix demande la migration décrite dans le [modèle physique](../datamodel/mpd.md) (`weather_column`), et `docs/datamodel/schema.sql` change avec elle.
 - Les vrais fichiers ne doivent jamais être versionnés : leur nom et leur contenu donnent un lieu précis. Les tests utilisent un fichier fictif.
-
-## Questions ouvertes
-
-- [ ] Aucune exigence du PRD ne couvre cet import. Le développeur décide s'il en ajoute une avec `/prd` ; cela ne bloque pas le code.

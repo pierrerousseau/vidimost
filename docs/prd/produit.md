@@ -1,6 +1,6 @@
 # PRD : Vidimost
 
-Statut : validé · Mis à jour le 2026-12-31
+Statut : validé · Mis à jour le 2027-01-01
 
 ## Résumé
 
@@ -22,7 +22,7 @@ Ce travail est répétitif et source d'erreurs que rien ne signale. L'analyse du
 - 16 résultats affichés sur 6 665 vérifiés sont donc faux ;
 - 3 valeurs mal tapées (un point-virgule au lieu de la virgule) sont prises pour du texte et ignorées dans les moyennes.
 
-La saisie elle-même n'est pas le problème à résoudre.
+La saisie elle-même n'est pas le problème à résoudre, à une exception près : la météo est déjà publiée par des services en ligne, et la recopier jour par jour n'apporte rien.
 
 ## Utilisateurs
 
@@ -36,6 +36,7 @@ Une personne seule, qui pratique le suivi de soi (*quantified self*), saisit ses
 | Pouvoir se fier aux résumés | Écarts inexpliqués avec le tableur sur une même période | 0 |
 | Suivre n'importe quelle donnée | Modifications du code pour ajouter une donnée à suivre | 0 |
 | Voir l'évolution | Données numériques dont l'évolution est consultable dans le temps | toutes |
+| Ne plus recopier la météo | Valeurs de météo recopiées à la main pour les journées terminées | 0 |
 
 ## Périmètre
 
@@ -47,6 +48,7 @@ Une personne seule, qui pratique le suivi de soi (*quantified self*), saisit ses
 - Visualisation de l'évolution
 - Commentaires positifs et négatifs sur une journée, réunis dans les résumés
 - Reprise de l'historique du tableur
+- Import de la météo depuis un fichier
 - Couleurs des valeurs hautes et basses dans les tableaux
 
 ### Plus tard
@@ -192,6 +194,20 @@ Critères d'acceptation :
 - Dans le tableau des valeurs jour par jour, un clic affiche de la même façon les commentaires d'une journée.
 - Une période ou une journée sans commentaire n'a rien à afficher.
 
+### EX-12 : Importer la météo depuis un fichier (important)
+
+En tant que personne qui suit ses données, je veux importer la météo de mes journées depuis un fichier Open-Meteo afin de ne plus recopier ces valeurs à la main.
+
+Critères d'acceptation :
+
+- Je choisis la donnée qui reçoit chaque colonne du fichier, ou de ne pas l'importer. Aucun nom de donnée n'est imposé.
+- Mes choix sont retenus d'un import à l'autre, même si je renomme une donnée.
+- Les valeurs sont enregistrées dans l'unité et la notation de mon historique : la durée de soleil, donnée en secondes, est enregistrée en heures.
+- Une journée en cours ou future n'est pas importée, car ses valeurs sont des prévisions.
+- Une valeur déjà enregistrée n'est jamais remplacée. Je peux donc importer plusieurs fois le même fichier.
+- Une case vide est reprise comme une absence de valeur, et non comme un zéro.
+- Les valeurs qui n'ont pas pu être reprises sont listées, avec leur date et leur raison.
+
 ## Contraintes
 
 - **Appareil** : la saisie se fait sur un ordinateur.
@@ -206,4 +222,4 @@ Critères d'acceptation :
 
 ## Questions ouvertes
 
-1. Certaines données, comme la météo, doivent-elles être récupérées automatiquement un jour ? Ne bloque pas la première version.
+1. La météo doit-elle être récupérée un jour sans passer par un fichier (EX-12), et d'autres données automatiquement ? Ne bloque pas la première version.
